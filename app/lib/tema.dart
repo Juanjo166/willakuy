@@ -3,24 +3,45 @@ import 'package:google_fonts/google_fonts.dart';
 
 /// Un solo lugar para el estilo de toda la app.
 class Tema {
-  static const primario = Color(0xFF3B6CFF); // azul vivo
-  static const violeta = Color(0xFF7B5CFA);
-  static const celeste = Color(0xFF459AFF);
-  static const fondo = Color(0xFFF4F7FE);
-  static const borde = Color(0xFFE6EBF5);
-  static const texto = Color(0xFF1B2440);
-  static const suave = Color(0xFF6B7591);
-  static const acento = Color(0xFFFF9F43); // fechas y avisos
+  // Paleta tierra, tomada de la foto del Arco de Ayacucho.
+  static const tinta = Color(0xFF1F1B17); // casi negro cálido: botones y textos
+  static const crema = Color(0xFFF8F2E9); // velos y fondos de vidrio
+  static const primario = Color(0xFFB5432C); // rojo terracota del Arco
+  static const violeta = Color(0xFFB7791F); // ocre (nombre antiguo, se mantiene)
+  static const celeste = Color(0xFF5B7B4A); // verde andino (nombre antiguo)
+  static const fondo = Color(0xFFF6F1EA);
+  static const borde = Color(0xFFE8DED1);
+  static const texto = tinta;
+  static const suave = Color(0xFF6E655C);
+  static const acento = Color(0xFFD9822B); // fechas y avisos
+  static const exito = Color(0xFF4F7A3A);
+  static const neutro = Color(0xFF8A8178);
+
+  /// Foto de fondo de la portada y las cabeceras.
+  static const foto = 'assets/img/catedral.jpg';
 
   static const degradado = LinearGradient(
-    colors: [Color(0xFF3B6CFF), Color(0xFF7B5CFA)],
+    colors: [Color(0xFF1F1B17), Color(0xFF45362B)],
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
   );
 
   static const sombra = [
-    BoxShadow(color: Color(0x143B6CFF), blurRadius: 24, offset: Offset(0, 8)),
+    BoxShadow(color: Color(0x142B1D12), blurRadius: 24, offset: Offset(0, 8)),
   ];
+
+  /// Foto del Arco con velo oscuro, para cabeceras con texto blanco.
+  static BoxDecoration fotoOscura({BorderRadius? radio}) => BoxDecoration(
+        color: tinta,
+        borderRadius: radio,
+        image: const DecorationImage(
+          image: AssetImage(foto),
+          fit: BoxFit.cover,
+          alignment: Alignment(.4, -.35),
+          filterQuality: FilterQuality.high,
+          colorFilter: ColorFilter.mode(Color(0xA8211B16), BlendMode.srcOver),
+        ),
+      );
 
   static ThemeData claro() {
     final esquema = ColorScheme.fromSeed(
@@ -48,40 +69,46 @@ class Tema {
         color: Colors.white,
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(24),
           side: const BorderSide(color: borde),
         ),
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(shape: pildora, padding: relleno,
+            backgroundColor: tinta, foregroundColor: Colors.white,
             textStyle: const TextStyle(fontWeight: FontWeight.w700)),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(shape: pildora, padding: relleno,
-            side: const BorderSide(color: primario), foregroundColor: primario,
+            side: const BorderSide(color: tinta), foregroundColor: tinta,
             textStyle: const TextStyle(fontWeight: FontWeight.w700)),
       ),
-      floatingActionButtonTheme: const FloatingActionButtonThemeData(shape: pildora),
+      floatingActionButtonTheme: const FloatingActionButtonThemeData(
+          shape: pildora, backgroundColor: tinta, foregroundColor: Colors.white),
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(foregroundColor: tinta, textStyle: const TextStyle(fontWeight: FontWeight.w600)),
+      ),
+      progressIndicatorTheme: const ProgressIndicatorThemeData(color: tinta),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: Colors.white,
         contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
         border: OutlineInputBorder(borderRadius: BorderRadius.circular(30), borderSide: const BorderSide(color: borde)),
         enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(30), borderSide: const BorderSide(color: borde)),
-        focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(30), borderSide: const BorderSide(color: primario, width: 1.5)),
+        focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(30), borderSide: const BorderSide(color: tinta, width: 1.5)),
       ),
       chipTheme: base.chipTheme.copyWith(
         shape: const StadiumBorder(side: BorderSide(color: borde)),
         backgroundColor: Colors.white,
-        selectedColor: primario,
-        secondarySelectedColor: primario,
+        selectedColor: tinta,
+        secondarySelectedColor: tinta,
         labelStyle: const TextStyle(fontWeight: FontWeight.w600),
         secondaryLabelStyle: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
         checkmarkColor: Colors.white,
       ),
       navigationBarTheme: NavigationBarThemeData(
-        backgroundColor: Colors.white,
-        indicatorColor: primario.withValues(alpha: .12),
+        backgroundColor: crema,
+        indicatorColor: tinta.withValues(alpha: .10),
         labelTextStyle: WidgetStatePropertyAll(txt.labelSmall?.copyWith(fontWeight: FontWeight.w600)),
       ),
     );
@@ -104,7 +131,7 @@ class Logo extends StatelessWidget {
             color: claro ? Colors.white : null,
             borderRadius: BorderRadius.circular(tam * .3),
           ),
-          child: Icon(Icons.forum_rounded, size: tam * .55, color: claro ? Tema.primario : Colors.white),
+          child: Icon(Icons.forum_rounded, size: tam * .55, color: claro ? Tema.tinta : Colors.white),
         ),
         if (conTexto) ...[
           SizedBox(width: tam * .3),

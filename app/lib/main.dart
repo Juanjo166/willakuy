@@ -15,6 +15,7 @@ import 'pantallas/landing.dart';
 import 'pantallas/login.dart';
 import 'pantallas/perfil.dart';
 import 'pantallas/preguntar.dart';
+import 'riel.dart';
 import 'sesion.dart';
 import 'tema.dart';
 
@@ -97,7 +98,7 @@ class WillakuyApp extends StatelessWidget {
       );
 }
 
-/// Barra inferior en móvil; columna de íconos a la izquierda en pantallas anchas.
+/// Barra inferior en móvil; barra lateral en píldora (la de la portada) en pantallas anchas.
 class _Marco extends StatelessWidget {
   const _Marco({required this.shell});
   final StatefulNavigationShell shell;
@@ -116,33 +117,20 @@ class _Marco extends StatelessWidget {
   Widget build(BuildContext context) {
     final ancho = MediaQuery.sizeOf(context).width >= 800;
     if (ancho) {
+      // Rutas de cada rama, en el orden de las ramas del router.
+      const rutas = ['/inicio', '/asistente', '/documentos', '/avisos', '/perfil'];
       return Scaffold(
         body: Row(children: [
-          Container(
-            width: 88,
-            decoration: const BoxDecoration(
-              color: Colors.white,
-              border: Border(right: BorderSide(color: Tema.borde)),
-            ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 12, 16),
             child: Column(children: [
-              const SizedBox(height: 20),
-              InkWell(
-                onTap: () => context.go('/'),
-                borderRadius: BorderRadius.circular(12),
-                child: const Logo(tam: 42, conTexto: false),
+              const Spacer(),
+              RielNavegacion(
+                actual: rutas[shell.currentIndex],
+                onIr: (ruta) => ruta == '/' ? context.go('/') : _ir(rutas.indexOf(ruta)),
               ),
-              const SizedBox(height: 32),
-              for (var i = 0; i < _destinos.length - 1; i++)
-                _ItemLateral(
-                  icono: _destinos[i].$1,
-                  iconoSel: _destinos[i].$2,
-                  texto: _destinos[i].$3,
-                  sel: shell.currentIndex == i,
-                  onTap: () => _ir(i),
-                ),
               const Spacer(),
               _AvatarLateral(sel: shell.currentIndex == 4, onTap: () => _ir(4)),
-              const SizedBox(height: 20),
             ]),
           ),
           Expanded(child: shell),
@@ -156,56 +144,11 @@ class _Marco extends StatelessWidget {
         onDestinationSelected: _ir,
         destinations: [
           for (final (i, s, t) in _destinos)
-            NavigationDestination(icon: Icon(i), selectedIcon: Icon(s, color: Tema.primario), label: t),
+            NavigationDestination(icon: Icon(i), selectedIcon: Icon(s, color: Tema.tinta), label: t),
         ],
       ),
     );
   }
-}
-
-class _ItemLateral extends StatelessWidget {
-  const _ItemLateral({
-    required this.icono,
-    required this.iconoSel,
-    required this.texto,
-    required this.sel,
-    required this.onTap,
-  });
-  final IconData icono, iconoSel;
-  final String texto;
-  final bool sel;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(bottom: 14),
-        child: Tooltip(
-          message: texto,
-          child: InkWell(
-            onTap: onTap,
-            borderRadius: BorderRadius.circular(16),
-            child: Column(children: [
-              AnimatedContainer(
-                duration: const Duration(milliseconds: 200),
-                width: 48,
-                height: 48,
-                decoration: BoxDecoration(
-                  gradient: sel ? Tema.degradado : null,
-                  borderRadius: BorderRadius.circular(16),
-                  boxShadow: sel ? Tema.sombra : null,
-                ),
-                child: Icon(sel ? iconoSel : icono, color: sel ? Colors.white : Tema.suave),
-              ),
-              const SizedBox(height: 4),
-              Text(texto,
-                  style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: sel ? FontWeight.w700 : FontWeight.w500,
-                      color: sel ? Tema.primario : Tema.suave)),
-            ]),
-          ),
-        ),
-      );
 }
 
 class _AvatarLateral extends StatelessWidget {
@@ -226,10 +169,10 @@ class _AvatarLateral extends StatelessWidget {
               decoration: BoxDecoration(shape: BoxShape.circle, gradient: sel ? Tema.degradado : null),
               child: CircleAvatar(
                 radius: 21,
-                backgroundColor: sel ? Colors.white : Tema.primario.withValues(alpha: .12),
+                backgroundColor: sel ? Colors.white : Tema.tinta.withValues(alpha: .08),
                 child: u == null || u.invitado
-                    ? const Icon(Icons.person_rounded, color: Tema.primario)
-                    : Text(u.iniciales, style: const TextStyle(fontWeight: FontWeight.w800, color: Tema.primario)),
+                    ? const Icon(Icons.person_rounded, color: Tema.tinta)
+                    : Text(u.iniciales, style: const TextStyle(fontWeight: FontWeight.w800, color: Tema.tinta)),
               ),
             ),
           ),

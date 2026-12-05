@@ -241,18 +241,16 @@ class _PanelLateral extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
         margin: const EdgeInsets.all(16),
-        decoration: BoxDecoration(gradient: Tema.degradado, borderRadius: BorderRadius.circular(32)),
+        decoration: Tema.fotoOscura(radio: BorderRadius.circular(32)),
         clipBehavior: Clip.antiAlias,
         child: Stack(children: [
-          Positioned(right: -80, top: -80, child: _circulo(260, .10)),
-          Positioned(left: -60, bottom: -60, child: _circulo(220, .08)),
           Padding(
             padding: const EdgeInsets.all(48),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               const Logo(tam: 40, claro: true),
               const Spacer(),
               const Text('Información oficial,\nsin rumores.',
-                  style: TextStyle(color: Colors.white, fontSize: 40, fontWeight: FontWeight.w800, height: 1.15, letterSpacing: -1)),
+                  style: TextStyle(color: Colors.white, fontSize: 48, fontWeight: FontWeight.w300, height: 1.05, letterSpacing: -1.5)),
               const SizedBox(height: 16),
               Text('Convocatorias, cronogramas y documentos de la DREA y las UGEL de Ayacucho, con un asistente que cita sus fuentes.',
                   style: TextStyle(color: Colors.white.withValues(alpha: .85), fontSize: 16, height: 1.6)),
@@ -280,7 +278,4 @@ class _PanelLateral extends StatelessWidget {
           ),
         ]),
       );
-
-  static Widget _circulo(double d, double a) => Container(
-      width: d, height: d, decoration: BoxDecoration(shape: BoxShape.circle, color: Colors.white.withValues(alpha: a)));
 }

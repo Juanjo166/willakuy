@@ -4,9 +4,29 @@
     {
       "name": "willakuy-web-demo",
       "runtimeExecutable": "npx",
-      "runtimeArgs": ["--yes", "http-server", "app/build/web", "-p", "8080", "-c-1", "--proxy", "http://localhost:8080?"],
+      "runtimeArgs": [
+        "--yes",
+        "http-server",
+        "app/build/web",
+        "-p",
+        "8080",
+        "-c-1",
+        "--proxy",
+        "http://localhost:8080?"
+      ],
       "port": 8080
+    },
+    {
+      "name": "willakuy-web-python",
+      "runtimeExecutable": "python",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "8081",
+        "-d",
+        "app/build/web"
+      ],
+      "port": 8081
     }
   ]
 }
-

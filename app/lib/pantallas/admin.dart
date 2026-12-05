@@ -382,7 +382,7 @@ class _EstadoIngesta extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (texto, color) = switch (estado) {
-      'listo' => ('Publicado', const Color(0xFF16A34A)),
+      'listo' => ('Publicado', Tema.exito),
       'procesando' => ('Procesando…', Tema.primario),
       'error' => ('Error', const Color(0xFFE5484D)),
       _ => ('Pendiente', Tema.acento),
