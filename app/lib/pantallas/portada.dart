@@ -40,7 +40,6 @@ class _PortadaState extends State<Portada> {
 
   Future<void> _cargar() async {
     try {
-      await Datos.asegurarSesion();
       final lista = await Datos.convocatorias();
       if (mounted) setState(() => _convocatorias = lista);
     } catch (_) {
