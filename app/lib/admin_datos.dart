@@ -20,10 +20,7 @@ class AdminDatos {
         return l.map((d) => {'estado_ingesta': 'listo', ...d}).toList();
       });
     }
-    return await _db
-        .from('documentos')
-        .select('*, convocatorias(titulo)')
-        .order('creado_en', ascending: false);
+    return await _db.from('documentos').select('*, convocatorias(titulo)').order('creado_en', ascending: false);
   }
 
   static Future<List<Map<String, dynamic>>> convocatorias() async {
@@ -37,13 +34,7 @@ class AdminDatos {
     required String tipo,
     String? fuenteUrl,
   }) async {
-    final fila = {
-      'titulo': titulo,
-      'entidad': entidad,
-      'tipo': tipo,
-      'estado': 'abierta',
-      'fuente_url': fuenteUrl,
-    };
+    final fila = {'titulo': titulo, 'entidad': entidad, 'tipo': tipo, 'estado': 'abierta', 'fuente_url': fuenteUrl};
     if (Config.demo) {
       Demo.convocatorias.insert(0, {
         ...fila,
@@ -102,6 +93,35 @@ class AdminDatos {
     await _db.storage.from('documentos').uploadBinary(ruta, bytes, fileOptions: FileOptions(contentType: mime));
     final r = await _db.from('documentos').insert({...fila, 'archivo_path': ruta}).select('id').single();
     return r['id'] as String;
+  }
+
+  /// Corrige los datos de un documento ya subido (no cambia el archivo).
+  static Future<void> actualizar(
+    String documentoId, {
+    required String titulo,
+    required String tipo,
+    String? convocatoriaId,
+    String? numero,
+    String? entidad,
+    DateTime? fecha,
+    String? fuenteUrl,
+  }) async {
+    final cambios = {
+      'titulo': titulo,
+      'tipo': tipo,
+      'convocatoria_id': convocatoriaId,
+      'numero': (numero?.isEmpty ?? true) ? null : numero,
+      if (entidad != null && entidad.isNotEmpty) 'entidad': entidad,
+      if (fecha != null) 'fecha_publicacion': fecha.toIso8601String(),
+      'fuente_url': (fuenteUrl?.isEmpty ?? true) ? null : fuenteUrl,
+    };
+    if (Config.demo) {
+      Demo.documentos.firstWhere((d) => d['id'] == documentoId).addAll(cambios);
+      return;
+    }
+    await _db.from('documentos').update(cambios).eq('id', documentoId);
+    // El trigger de la base también lo hace; esto cubre bases sin la migración 002.
+    await _db.from('cronograma').update({'convocatoria_id': convocatoriaId}).eq('documento_id', documentoId);
   }
 
   /// Llama a /api/ingestar: extrae el texto (o hace OCR con Gemini) y lo publica.

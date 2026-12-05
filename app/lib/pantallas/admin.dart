@@ -21,22 +21,26 @@ class _Estado extends State<AdminPantalla> {
   final _procesando = <String>{};
 
   void _recargar() => setState(() {
-        _docs = AdminDatos.documentos();
-        _convs = AdminDatos.convocatorias();
-      });
+    _docs = AdminDatos.documentos();
+    _convs = AdminDatos.convocatorias();
+  });
 
-  void _aviso(String texto, {bool error = false}) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        behavior: SnackBarBehavior.floating,
-        shape: const StadiumBorder(),
-        backgroundColor: error ? const Color(0xFFB4232A) : null,
-        content: Text(texto),
-      ));
+  void _aviso(String texto, {bool error = false}) => ScaffoldMessenger.of(context).showSnackBar(
+    SnackBar(
+      behavior: SnackBarBehavior.floating,
+      shape: const StadiumBorder(),
+      backgroundColor: error ? const Color(0xFFB4232A) : null,
+      content: Text(texto),
+    ),
+  );
 
   Future<void> _procesar(String id) async {
     setState(() => _procesando.add(id));
     try {
       final r = await AdminDatos.procesar(id);
-      _aviso('Documento publicado (${r['origen'] == 'ocr' ? 'leído con OCR' : 'texto extraído'}, ${r['paginas']} pág.).');
+      _aviso(
+        'Documento publicado (${r['origen'] == 'ocr' ? 'leído con OCR' : 'texto extraído'}, ${r['paginas']} pág.).',
+      );
     } catch (e) {
       _aviso('No se pudo procesar: $e', error: true);
     } finally {
@@ -48,10 +52,30 @@ class _Estado extends State<AdminPantalla> {
   Future<void> _subir() async {
     final convs = await _convs;
     if (!mounted) return;
-    final id = await showDialog<String>(context: context, builder: (_) => _DialogoSubir(convocatorias: convs));
+    final id = await showDialog<String>(
+      context: context,
+      builder: (_) => _DialogoSubir(convocatorias: convs),
+    );
     if (id == null) return;
     _recargar();
     _procesar(id);
+  }
+
+  Future<void> _editar(Map<String, dynamic> d) async {
+    final convs = await _convs;
+    if (!mounted) return;
+    final ok = await showDialog<String>(
+      context: context,
+      builder: (_) => _DialogoSubir(convocatorias: convs, documento: d),
+    );
+    if (ok == null) return;
+    final asignada = d['convocatoria_id'] == null && ok != 'sin_convocatoria';
+    _aviso(
+      asignada && d['estado_ingesta'] == 'listo'
+          ? 'Cambios guardados. Se avisó a quienes siguen la convocatoria.'
+          : 'Cambios guardados.',
+    );
+    _recargar();
   }
 
   Future<void> _nuevaConvocatoria() async {
@@ -87,97 +111,147 @@ class _Estado extends State<AdminPantalla> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: ListView(padding: EdgeInsets.zero, children: [
-        CabeceraGradiente(
-          atras: true,
-          titulo: 'Panel de administración',
-          subtitulo: 'Sube documentos oficiales: la IA los lee, extrae el cronograma y avisa a los seguidores.',
-          abajo: Wrap(spacing: 10, runSpacing: 10, children: [
-            FilledButton.icon(
-              style: FilledButton.styleFrom(backgroundColor: Colors.white, foregroundColor: Tema.primario),
-              onPressed: _subir,
-              icon: const Icon(Icons.upload_file_rounded),
-              label: const Text('Subir documento'),
+      body: ListView(
+        padding: EdgeInsets.zero,
+        children: [
+          CabeceraGradiente(
+            atras: true,
+            titulo: 'Panel de administración',
+            subtitulo: 'Sube documentos oficiales: la IA los lee, extrae el cronograma y avisa a los seguidores.',
+            abajo: Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              children: [
+                FilledButton.icon(
+                  style: FilledButton.styleFrom(backgroundColor: Colors.white, foregroundColor: Tema.primario),
+                  onPressed: _subir,
+                  icon: const Icon(Icons.upload_file_rounded),
+                  label: const Text('Subir documento'),
+                ),
+                OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: Colors.white,
+                    side: const BorderSide(color: Colors.white70),
+                  ),
+                  onPressed: _nuevaConvocatoria,
+                  icon: const Icon(Icons.add_rounded),
+                  label: const Text('Nueva convocatoria'),
+                ),
+              ],
             ),
-            OutlinedButton.icon(
-              style: OutlinedButton.styleFrom(foregroundColor: Colors.white, side: const BorderSide(color: Colors.white70)),
-              onPressed: _nuevaConvocatoria,
-              icon: const Icon(Icons.add_rounded),
-              label: const Text('Nueva convocatoria'),
-            ),
-          ]),
-        ),
-        Contenido(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 24, 20, 32),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              FutureBuilder(
-                future: Future.wait([_docs, _convs]),
-                builder: (context, snap) {
-                  final docs = snap.data?[0] ?? [];
-                  final convs = snap.data?[1] ?? [];
-                  final pendientes = docs.where((d) => d['estado_ingesta'] != 'listo').length;
-                  return Wrap(spacing: 12, runSpacing: 12, children: [
-                    _Cifra(icono: Icons.description_rounded, color: Tema.primario, valor: '${docs.length}', texto: 'Documentos'),
-                    _Cifra(icono: Icons.hourglass_top_rounded, color: Tema.acento, valor: '$pendientes', texto: 'Por procesar'),
-                    _Cifra(icono: Icons.work_rounded, color: Tema.violeta, valor: '${convs.length}', texto: 'Convocatorias'),
-                  ]);
-                },
-              ),
-              const SizedBox(height: 24),
-              SegmentedButton<int>(
-                segments: const [
-                  ButtonSegment(value: 0, label: Text('Documentos'), icon: Icon(Icons.description_outlined)),
-                  ButtonSegment(value: 1, label: Text('Convocatorias'), icon: Icon(Icons.work_outline_rounded)),
-                ],
-                selected: {_seccion},
-                onSelectionChanged: (s) => setState(() => _seccion = s.first),
-              ),
-              const SizedBox(height: 16),
-              if (_seccion == 0) _listaDocumentos() else _listaConvocatorias(),
-            ]),
           ),
-        ),
-      ]),
+          Contenido(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 24, 20, 32),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  FutureBuilder(
+                    future: Future.wait([_docs, _convs]),
+                    builder: (context, snap) {
+                      final docs = snap.data?[0] ?? [];
+                      final convs = snap.data?[1] ?? [];
+                      final pendientes = docs.where((d) => d['estado_ingesta'] != 'listo').length;
+                      return Wrap(
+                        spacing: 12,
+                        runSpacing: 12,
+                        children: [
+                          _Cifra(
+                            icono: Icons.description_rounded,
+                            color: Tema.primario,
+                            valor: '${docs.length}',
+                            texto: 'Documentos',
+                          ),
+                          _Cifra(
+                            icono: Icons.hourglass_top_rounded,
+                            color: Tema.acento,
+                            valor: '$pendientes',
+                            texto: 'Por procesar',
+                          ),
+                          _Cifra(
+                            icono: Icons.work_rounded,
+                            color: Tema.violeta,
+                            valor: '${convs.length}',
+                            texto: 'Convocatorias',
+                          ),
+                        ],
+                      );
+                    },
+                  ),
+                  const SizedBox(height: 24),
+                  SegmentedButton<int>(
+                    segments: const [
+                      ButtonSegment(value: 0, label: Text('Documentos'), icon: Icon(Icons.description_outlined)),
+                      ButtonSegment(value: 1, label: Text('Convocatorias'), icon: Icon(Icons.work_outline_rounded)),
+                    ],
+                    selected: {_seccion},
+                    onSelectionChanged: (s) => setState(() => _seccion = s.first),
+                  ),
+                  const SizedBox(height: 16),
+                  if (_seccion == 0) _listaDocumentos() else _listaConvocatorias(),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
   Widget _listaDocumentos() => FutureBuilder(
-        future: _docs,
-        builder: (context, snap) {
-          if (snap.hasError) return Vacio('Error: ${snap.error}');
-          if (!snap.hasData) return const Cargando();
-          if (snap.data!.isEmpty) return const Vacio('Aún no hay documentos. Sube el primero.');
-          return Column(children: [
-            for (final d in snap.data!)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: TarjetaSuave(
-                  child: Row(children: [
-                    Builder(builder: (_) {
-                      final (icono, color, _) = estiloTipo(d['tipo']);
-                      return Container(
-                        width: 44,
-                        height: 44,
-                        decoration: BoxDecoration(color: color.withValues(alpha: .12), borderRadius: BorderRadius.circular(12)),
-                        child: Icon(icono, color: color),
-                      );
-                    }),
+    future: _docs,
+    builder: (context, snap) {
+      if (snap.hasError) return Vacio('Error: ${snap.error}');
+      if (!snap.hasData) return const Cargando();
+      if (snap.data!.isEmpty) return const Vacio('Aún no hay documentos. Sube el primero.');
+      return Column(
+        children: [
+          for (final d in snap.data!)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: TarjetaSuave(
+                child: Row(
+                  children: [
+                    Builder(
+                      builder: (_) {
+                        final (icono, color, _) = estiloTipo(d['tipo']);
+                        return Container(
+                          width: 44,
+                          height: 44,
+                          decoration: BoxDecoration(
+                            color: color.withValues(alpha: .12),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Icon(icono, color: color),
+                        );
+                      },
+                    ),
                     const SizedBox(width: 14),
                     Expanded(
-                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text(d['titulo'], style: const TextStyle(fontWeight: FontWeight.w700)),
-                        const SizedBox(height: 4),
-                        Wrap(spacing: 8, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
-                          _EstadoIngesta(_procesando.contains(d['id']) ? 'procesando' : d['estado_ingesta']),
-                          if (d['origen_texto'] == 'ocr')
-                            const Text('OCR', style: TextStyle(fontSize: 11, color: Tema.violeta, fontWeight: FontWeight.w700)),
-                          Text(
-                            [if (d['numero'] != null) d['numero'], fecha(d['fecha_publicacion'])].join(' · '),
-                            style: const TextStyle(color: Tema.suave, fontSize: 12),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(d['titulo'], style: const TextStyle(fontWeight: FontWeight.w700)),
+                          const SizedBox(height: 4),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 4,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              _EstadoIngesta(_procesando.contains(d['id']) ? 'procesando' : d['estado_ingesta']),
+                              if (d['origen_texto'] == 'ocr')
+                                const Text(
+                                  'OCR',
+                                  style: TextStyle(fontSize: 11, color: Tema.violeta, fontWeight: FontWeight.w700),
+                                ),
+                              Text(
+                                [if (d['numero'] != null) d['numero'], fecha(d['fecha_publicacion'])].join(' · '),
+                                style: const TextStyle(color: Tema.suave, fontSize: 12),
+                              ),
+                            ],
                           ),
-                        ]),
-                      ]),
+                        ],
+                      ),
                     ),
                     if (_procesando.contains(d['id']))
                       const Padding(
@@ -188,8 +262,16 @@ class _Estado extends State<AdminPantalla> {
                       PopupMenuButton<String>(
                         tooltip: 'Acciones',
                         icon: const Icon(Icons.more_vert_rounded),
-                        onSelected: (a) => a == 'procesar' ? _procesar(d['id']) : _eliminar(d),
+                        onSelected: (a) => switch (a) {
+                          'editar' => _editar(d),
+                          'procesar' => _procesar(d['id']),
+                          _ => _eliminar(d),
+                        },
                         itemBuilder: (_) => [
+                          const PopupMenuItem(
+                            value: 'editar',
+                            child: ListTile(leading: Icon(Icons.edit_rounded), title: Text('Editar')),
+                          ),
                           PopupMenuItem(
                             value: 'procesar',
                             child: ListTile(
@@ -206,30 +288,37 @@ class _Estado extends State<AdminPantalla> {
                           ),
                         ],
                       ),
-                  ]),
+                  ],
                 ),
               ),
-          ]);
-        },
+            ),
+        ],
       );
+    },
+  );
 
   Widget _listaConvocatorias() => FutureBuilder(
-        future: _convs,
-        builder: (context, snap) {
-          if (snap.hasError) return Vacio('Error: ${snap.error}');
-          if (!snap.hasData) return const Cargando();
-          return Column(children: [
-            for (final c in snap.data!)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: TarjetaSuave(
-                  child: Row(children: [
+    future: _convs,
+    builder: (context, snap) {
+      if (snap.hasError) return Vacio('Error: ${snap.error}');
+      if (!snap.hasData) return const Cargando();
+      return Column(
+        children: [
+          for (final c in snap.data!)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: TarjetaSuave(
+                child: Row(
+                  children: [
                     Expanded(
-                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text(c['titulo'], style: const TextStyle(fontWeight: FontWeight.w700)),
-                        const SizedBox(height: 4),
-                        Text(c['entidad'], style: const TextStyle(color: Tema.suave, fontSize: 13)),
-                      ]),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(c['titulo'], style: const TextStyle(fontWeight: FontWeight.w700)),
+                          const SizedBox(height: 4),
+                          Text(c['entidad'], style: const TextStyle(color: Tema.suave, fontSize: 13)),
+                        ],
+                      ),
                     ),
                     DropdownButton<String>(
                       value: c['estado'],
@@ -246,12 +335,14 @@ class _Estado extends State<AdminPantalla> {
                         _recargar();
                       },
                     ),
-                  ]),
+                  ],
                 ),
               ),
-          ]);
-        },
+            ),
+        ],
       );
+    },
+  );
 }
 
 class _Cifra extends StatelessWidget {
@@ -261,23 +352,28 @@ class _Cifra extends StatelessWidget {
   final String valor, texto;
   @override
   Widget build(BuildContext context) => SizedBox(
-        width: 180,
-        child: TarjetaSuave(
-          child: Row(children: [
-            Container(
-              width: 42,
-              height: 42,
-              decoration: BoxDecoration(color: color.withValues(alpha: .12), borderRadius: BorderRadius.circular(12)),
-              child: Icon(icono, color: color),
-            ),
-            const SizedBox(width: 12),
-            Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+    width: 180,
+    child: TarjetaSuave(
+      child: Row(
+        children: [
+          Container(
+            width: 42,
+            height: 42,
+            decoration: BoxDecoration(color: color.withValues(alpha: .12), borderRadius: BorderRadius.circular(12)),
+            child: Icon(icono, color: color),
+          ),
+          const SizedBox(width: 12),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
               Text(valor, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
               Text(texto, style: const TextStyle(color: Tema.suave, fontSize: 12)),
-            ]),
-          ]),
-        ),
-      );
+            ],
+          ),
+        ],
+      ),
+    ),
+  );
 }
 
 class _EstadoIngesta extends StatelessWidget {
@@ -294,7 +390,10 @@ class _EstadoIngesta extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
       decoration: BoxDecoration(color: color.withValues(alpha: .12), borderRadius: BorderRadius.circular(8)),
-      child: Text(texto, style: TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.w700)),
+      child: Text(
+        texto,
+        style: TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.w700),
+      ),
     );
   }
 }
@@ -309,8 +408,11 @@ const _tiposDoc = [
 ];
 
 class _DialogoSubir extends StatefulWidget {
-  const _DialogoSubir({required this.convocatorias});
+  const _DialogoSubir({required this.convocatorias, this.documento});
   final List<Map<String, dynamic>> convocatorias;
+
+  /// Si viene un documento, el diálogo edita sus datos en vez de subir uno nuevo.
+  final Map<String, dynamic>? documento;
   @override
   State<_DialogoSubir> createState() => _DialogoSubirEstado();
 }
@@ -328,19 +430,40 @@ class _DialogoSubirEstado extends State<_DialogoSubir> {
   bool _guardando = false;
   String? _error;
 
+  bool get _editando => widget.documento != null;
+
+  @override
+  void initState() {
+    super.initState();
+    final d = widget.documento;
+    if (d == null) return;
+    _titulo.text = d['titulo'] ?? '';
+    _numero.text = d['numero'] ?? '';
+    _fuente.text = d['fuente_url'] ?? '';
+    if (_tiposDoc.any((t) => t.$1 == d['tipo'])) _tipo = d['tipo'];
+    if (widget.convocatorias.any((c) => c['id'] == d['convocatoria_id'])) _conv = d['convocatoria_id'];
+    _fecha = DateTime.tryParse('${d['fecha_publicacion']}')?.toLocal() ?? _fecha;
+  }
+
   Future<void> _elegir() async {
-    final f = await FilePicker.pickFile(type: FileType.custom, allowedExtensions: ['pdf', 'jpg', 'jpeg', 'png', 'webp']);
+    final f = await FilePicker.pickFile(
+      type: FileType.custom,
+      allowedExtensions: ['pdf', 'jpg', 'jpeg', 'png', 'webp'],
+    );
     if (f == null) return;
     final bytes = await f.readAsBytes();
     setState(() {
       _archivo = f.name;
       _bytes = bytes;
-      if (_titulo.text.isEmpty) _titulo.text = f.name.replaceAll(RegExp(r'\.[^.]+$'), '').replaceAll(RegExp(r'[_-]+'), ' ');
+      if (_titulo.text.isEmpty) {
+        _titulo.text = f.name.replaceAll(RegExp(r'\.[^.]+$'), '').replaceAll(RegExp(r'[_-]+'), ' ');
+      }
     });
   }
 
   Future<void> _guardar() async {
     if (!_form.currentState!.validate()) return;
+    if (_editando) return _guardarCambios();
     if (_bytes == null) {
       setState(() => _error = 'Elige un archivo PDF o una imagen.');
       return;
@@ -370,103 +493,172 @@ class _DialogoSubirEstado extends State<_DialogoSubir> {
     }
   }
 
+  Future<void> _guardarCambios() async {
+    setState(() {
+      _guardando = true;
+      _error = null;
+    });
+    try {
+      await AdminDatos.actualizar(
+        widget.documento!['id'],
+        titulo: _titulo.text.trim(),
+        tipo: _tipo,
+        convocatoriaId: _conv,
+        numero: _numero.text.trim(),
+        entidad: widget.convocatorias.firstWhere((c) => c['id'] == _conv, orElse: () => {})['entidad'],
+        fecha: _fecha,
+        fuenteUrl: _fuente.text.trim(),
+      );
+      if (mounted) Navigator.pop(context, _conv ?? 'sin_convocatoria');
+    } catch (e) {
+      setState(() {
+        _guardando = false;
+        _error = 'No se pudo guardar: $e';
+      });
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
-      title: const Text('Subir documento', style: TextStyle(fontWeight: FontWeight.w800)),
+      title: Text(
+        _editando ? 'Editar documento' : 'Subir documento',
+        style: const TextStyle(fontWeight: FontWeight.w800),
+      ),
       content: SizedBox(
         width: 480,
         child: Form(
           key: _form,
           child: SingleChildScrollView(
-            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              InkWell(
-                onTap: _guardando ? null : _elegir,
-                borderRadius: BorderRadius.circular(20),
-                child: Container(
-                  padding: const EdgeInsets.all(22),
-                  decoration: BoxDecoration(
-                    color: Tema.primario.withValues(alpha: .05),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (_editando)
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(color: Tema.fondo, borderRadius: BorderRadius.circular(16)),
+                    child: const Row(
+                      children: [
+                        Icon(Icons.info_outline_rounded, color: Tema.primario, size: 20),
+                        SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            'Corrige los datos del documento. El archivo y el texto leído no cambian; '
+                            'para releerlo usa "Volver a procesar".',
+                            style: TextStyle(fontSize: 12, color: Tema.suave, height: 1.4),
+                          ),
+                        ),
+                      ],
+                    ),
+                  )
+                else
+                  InkWell(
+                    onTap: _guardando ? null : _elegir,
                     borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: Tema.primario.withValues(alpha: .3), width: 1.5),
+                    child: Container(
+                      padding: const EdgeInsets.all(22),
+                      decoration: BoxDecoration(
+                        color: Tema.primario.withValues(alpha: .05),
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(color: Tema.primario.withValues(alpha: .3), width: 1.5),
+                      ),
+                      child: Column(
+                        children: [
+                          Icon(
+                            _archivo == null ? Icons.cloud_upload_rounded : Icons.check_circle_rounded,
+                            color: Tema.primario,
+                            size: 36,
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            _archivo ?? 'Elegir PDF o imagen',
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                          const SizedBox(height: 4),
+                          const Text(
+                            'Si es escaneado, la IA lo leerá con OCR.',
+                            style: TextStyle(color: Tema.suave, fontSize: 12),
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
-                  child: Column(children: [
-                    Icon(_archivo == null ? Icons.cloud_upload_rounded : Icons.check_circle_rounded,
-                        color: Tema.primario, size: 36),
-                    const SizedBox(height: 8),
-                    Text(_archivo ?? 'Elegir PDF o imagen',
-                        textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w700)),
-                    const SizedBox(height: 4),
-                    const Text('Si es escaneado, la IA lo leerá con OCR.',
-                        style: TextStyle(color: Tema.suave, fontSize: 12)),
-                  ]),
+                const SizedBox(height: 16),
+                TextFormField(
+                  controller: _titulo,
+                  decoration: const InputDecoration(labelText: 'Título'),
+                  validator: (v) => (v ?? '').trim().length < 4 ? 'Escribe un título' : null,
                 ),
-              ),
-              const SizedBox(height: 16),
-              TextFormField(
-                controller: _titulo,
-                decoration: const InputDecoration(labelText: 'Título'),
-                validator: (v) => (v ?? '').trim().length < 4 ? 'Escribe un título' : null,
-              ),
-              const SizedBox(height: 18),
-              DropdownButtonFormField<String?>(
-                initialValue: _conv,
-                isExpanded: true,
-                decoration: const InputDecoration(labelText: 'Convocatoria'),
-                items: [
-                  const DropdownMenuItem(value: null, child: Text('Sin convocatoria')),
-                  for (final c in widget.convocatorias)
-                    DropdownMenuItem(value: c['id'] as String, child: Text(c['titulo'], overflow: TextOverflow.ellipsis)),
-                ],
-                onChanged: (v) => setState(() => _conv = v),
-              ),
-              const SizedBox(height: 18),
-              Row(children: [
-                Expanded(
-                  child: DropdownButtonFormField<String>(
-                    initialValue: _tipo,
-                    decoration: const InputDecoration(labelText: 'Tipo'),
-                    items: [for (final (v, t) in _tiposDoc) DropdownMenuItem(value: v, child: Text(t))],
-                    onChanged: (v) => setState(() => _tipo = v!),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: TextFormField(
-                    controller: _numero,
-                    decoration: const InputDecoration(labelText: 'Número (opcional)'),
-                  ),
-                ),
-              ]),
-              const SizedBox(height: 18),
-              InkWell(
-                borderRadius: BorderRadius.circular(30),
-                onTap: () async {
-                  final f = await showDatePicker(
-                    context: context,
-                    initialDate: _fecha,
-                    firstDate: DateTime(2020),
-                    lastDate: DateTime(2030),
-                  );
-                  if (f != null) setState(() => _fecha = f);
-                },
-                child: InputDecorator(
-                  decoration: const InputDecoration(labelText: 'Fecha de publicación', suffixIcon: Icon(Icons.event_rounded)),
-                  child: Text(fecha(_fecha.toIso8601String())),
-                ),
-              ),
-              const SizedBox(height: 18),
-              TextFormField(
-                controller: _fuente,
-                keyboardType: TextInputType.url,
-                decoration: const InputDecoration(labelText: 'Enlace a la fuente oficial (opcional)'),
-              ),
-              if (_error != null) ...[
                 const SizedBox(height: 18),
-                Text(_error!, style: const TextStyle(color: Color(0xFFB4232A))),
+                DropdownButtonFormField<String?>(
+                  initialValue: _conv,
+                  isExpanded: true,
+                  decoration: const InputDecoration(labelText: 'Convocatoria'),
+                  items: [
+                    const DropdownMenuItem(value: null, child: Text('Sin convocatoria')),
+                    for (final c in widget.convocatorias)
+                      DropdownMenuItem(
+                        value: c['id'] as String,
+                        child: Text(c['titulo'], overflow: TextOverflow.ellipsis),
+                      ),
+                  ],
+                  onChanged: (v) => setState(() => _conv = v),
+                ),
+                const SizedBox(height: 18),
+                Row(
+                  children: [
+                    Expanded(
+                      child: DropdownButtonFormField<String>(
+                        initialValue: _tipo,
+                        decoration: const InputDecoration(labelText: 'Tipo'),
+                        items: [for (final (v, t) in _tiposDoc) DropdownMenuItem(value: v, child: Text(t))],
+                        onChanged: (v) => setState(() => _tipo = v!),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: TextFormField(
+                        controller: _numero,
+                        decoration: const InputDecoration(labelText: 'Número (opcional)'),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 18),
+                InkWell(
+                  borderRadius: BorderRadius.circular(30),
+                  onTap: () async {
+                    final f = await showDatePicker(
+                      context: context,
+                      initialDate: _fecha,
+                      firstDate: DateTime(2020),
+                      lastDate: DateTime(2030),
+                    );
+                    if (f != null) setState(() => _fecha = f);
+                  },
+                  child: InputDecorator(
+                    decoration: const InputDecoration(
+                      labelText: 'Fecha de publicación',
+                      suffixIcon: Icon(Icons.event_rounded),
+                    ),
+                    child: Text(fecha(_fecha.toIso8601String())),
+                  ),
+                ),
+                const SizedBox(height: 18),
+                TextFormField(
+                  controller: _fuente,
+                  keyboardType: TextInputType.url,
+                  decoration: const InputDecoration(labelText: 'Enlace a la fuente oficial (opcional)'),
+                ),
+                if (_error != null) ...[
+                  const SizedBox(height: 18),
+                  Text(_error!, style: const TextStyle(color: Color(0xFFB4232A))),
+                ],
               ],
-            ]),
+            ),
           ),
         ),
       ),
@@ -475,7 +667,11 @@ class _DialogoSubirEstado extends State<_DialogoSubir> {
         TextButton(onPressed: _guardando ? null : () => Navigator.pop(context), child: const Text('Cancelar')),
         _guardando
             ? const Padding(padding: EdgeInsets.all(8), child: CircularProgressIndicator())
-            : BotonDegradado(texto: 'Subir y procesar', icono: Icons.auto_awesome_rounded, onTap: _guardar),
+            : BotonDegradado(
+                texto: _editando ? 'Guardar cambios' : 'Subir y procesar',
+                icono: _editando ? Icons.check_rounded : Icons.auto_awesome_rounded,
+                onTap: _guardar,
+              ),
       ],
     );
   }
@@ -496,8 +692,17 @@ class _DialogoConvocatoriaEstado extends State<_DialogoConvocatoria> {
   bool _guardando = false;
 
   static const _entidades = [
-    'DREA', 'UGEL Huamanga', 'UGEL Huanta', 'UGEL La Mar', 'UGEL Cangallo', 'UGEL Lucanas',
-    'UGEL Parinacochas', 'UGEL Víctor Fajardo', 'UGEL Sucre', 'UGEL Vilcas Huamán', 'UGEL Huanca Sancos',
+    'DREA',
+    'UGEL Huamanga',
+    'UGEL Huanta',
+    'UGEL La Mar',
+    'UGEL Cangallo',
+    'UGEL Lucanas',
+    'UGEL Parinacochas',
+    'UGEL Víctor Fajardo',
+    'UGEL Sucre',
+    'UGEL Vilcas Huamán',
+    'UGEL Huanca Sancos',
     'UGEL Páucar del Sara Sara',
   ];
 
@@ -506,7 +711,11 @@ class _DialogoConvocatoriaEstado extends State<_DialogoConvocatoria> {
     setState(() => _guardando = true);
     try {
       await AdminDatos.crearConvocatoria(
-          titulo: _titulo.text.trim(), entidad: _entidad, tipo: _tipo, fuenteUrl: _fuente.text.trim());
+        titulo: _titulo.text.trim(),
+        entidad: _entidad,
+        tipo: _tipo,
+        fuenteUrl: _fuente.text.trim(),
+      );
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
       setState(() => _guardando = false);
@@ -518,52 +727,55 @@ class _DialogoConvocatoriaEstado extends State<_DialogoConvocatoria> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
-        title: const Text('Nueva convocatoria', style: TextStyle(fontWeight: FontWeight.w800)),
-        content: SizedBox(
-          width: 440,
-          child: Form(
-            key: _form,
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              TextFormField(
-                controller: _titulo,
-                decoration: const InputDecoration(labelText: 'Título'),
-                validator: (v) => (v ?? '').trim().length < 5 ? 'Escribe un título' : null,
-              ),
-              const SizedBox(height: 18),
-              DropdownButtonFormField<String>(
-                initialValue: _entidad,
-                isExpanded: true,
-                decoration: const InputDecoration(labelText: 'Entidad'),
-                items: [for (final e in _entidades) DropdownMenuItem(value: e, child: Text(e))],
-                onChanged: (v) => setState(() => _entidad = v!),
-              ),
-              const SizedBox(height: 18),
-              DropdownButtonFormField<String>(
-                initialValue: _tipo,
-                decoration: const InputDecoration(labelText: 'Tipo de proceso'),
-                items: const [
-                  DropdownMenuItem(value: 'contrata_docente', child: Text('Contrato docente')),
-                  DropdownMenuItem(value: 'cas', child: Text('CAS')),
-                  DropdownMenuItem(value: 'dl276', child: Text('D.L. 276')),
-                  DropdownMenuItem(value: 'otro', child: Text('Otro')),
-                ],
-                onChanged: (v) => setState(() => _tipo = v!),
-              ),
-              const SizedBox(height: 18),
-              TextFormField(
-                controller: _fuente,
-                decoration: const InputDecoration(labelText: 'Enlace oficial (opcional)'),
-              ),
-            ]),
-          ),
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+    title: const Text('Nueva convocatoria', style: TextStyle(fontWeight: FontWeight.w800)),
+    content: SizedBox(
+      width: 440,
+      child: Form(
+        key: _form,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextFormField(
+              controller: _titulo,
+              decoration: const InputDecoration(labelText: 'Título'),
+              validator: (v) => (v ?? '').trim().length < 5 ? 'Escribe un título' : null,
+            ),
+            const SizedBox(height: 18),
+            DropdownButtonFormField<String>(
+              initialValue: _entidad,
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: 'Entidad'),
+              items: [for (final e in _entidades) DropdownMenuItem(value: e, child: Text(e))],
+              onChanged: (v) => setState(() => _entidad = v!),
+            ),
+            const SizedBox(height: 18),
+            DropdownButtonFormField<String>(
+              initialValue: _tipo,
+              decoration: const InputDecoration(labelText: 'Tipo de proceso'),
+              items: const [
+                DropdownMenuItem(value: 'contrata_docente', child: Text('Contrato docente')),
+                DropdownMenuItem(value: 'cas', child: Text('CAS')),
+                DropdownMenuItem(value: 'dl276', child: Text('D.L. 276')),
+                DropdownMenuItem(value: 'otro', child: Text('Otro')),
+              ],
+              onChanged: (v) => setState(() => _tipo = v!),
+            ),
+            const SizedBox(height: 18),
+            TextFormField(
+              controller: _fuente,
+              decoration: const InputDecoration(labelText: 'Enlace oficial (opcional)'),
+            ),
+          ],
         ),
-        actionsPadding: const EdgeInsets.fromLTRB(24, 0, 24, 20),
-        actions: [
-          TextButton(onPressed: _guardando ? null : () => Navigator.pop(context), child: const Text('Cancelar')),
-          _guardando
-              ? const Padding(padding: EdgeInsets.all(8), child: CircularProgressIndicator())
-              : BotonDegradado(texto: 'Crear', onTap: _guardar),
-        ],
-      );
+      ),
+    ),
+    actionsPadding: const EdgeInsets.fromLTRB(24, 0, 24, 20),
+    actions: [
+      TextButton(onPressed: _guardando ? null : () => Navigator.pop(context), child: const Text('Cancelar')),
+      _guardando
+          ? const Padding(padding: EdgeInsets.all(8), child: CircularProgressIndicator())
+          : BotonDegradado(texto: 'Crear', onTap: _guardar),
+    ],
+  );
 }
