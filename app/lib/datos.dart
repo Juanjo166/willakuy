@@ -1,0 +1,152 @@
+import 'dart:convert';
+
+import 'package:http/http.dart' as http;
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import 'config.dart';
+import 'demo.dart';
+
+Future<T> _demo<T>(T v) => Future.delayed(const Duration(milliseconds: 300), () => v);
+
+SupabaseClient get _db => Supabase.instance.client;
+
+/// Acceso a datos: Supabase para leer, Vercel (/api) para la IA.
+class Datos {
+  static Future<void> asegurarSesion() async {
+    if (Config.demo) return;
+    if (_db.auth.currentSession == null) {
+      await _db.auth.signInAnonymously(); // usuario anónimo, sin registro
+    }
+  }
+
+  static Future<List<Map<String, dynamic>>> convocatorias({
+    String? estado,
+    String? texto,
+  }) async {
+    if (Config.demo) {
+      final t = (texto ?? '').toLowerCase();
+      return _demo(Demo.convocatorias
+          .where((c) => estado == null || c['estado'] == estado)
+          .where((c) => '${c['titulo']} ${c['entidad']}'.toLowerCase().contains(t))
+          .toList());
+    }
+    var q = _db.from('convocatorias').select();
+    if (estado != null) q = q.eq('estado', estado);
+    if (texto != null && texto.trim().isNotEmpty) {
+      q = q.or('titulo.ilike.%${texto.trim()}%,entidad.ilike.%${texto.trim()}%');
+    }
+    return await q.order('actualizado_en', ascending: false);
+  }
+
+  static Future<Map<String, dynamic>> convocatoria(String id) async {
+    if (Config.demo) {
+      return _demo({
+        ...Demo.convocatorias.firstWhere((c) => c['id'] == id),
+        'documentos': Demo.documentos.where((d) => d['convocatoria_id'] == id).toList(),
+        'cronograma': Demo.cronograma,
+      });
+    }
+    return await _db
+        .from('convocatorias')
+        .select('*, documentos(*), cronograma(*)')
+        .eq('id', id)
+        .single();
+  }
+
+  /// Próximas actividades de cronograma (desde hoy).
+  static Future<List<Map<String, dynamic>>> proximasFechas() async {
+    final hoy = DateTime.now().toIso8601String().substring(0, 10);
+    if (Config.demo) {
+      final filas = Demo.cronograma.where((c) => '${c['termino']}'.compareTo(hoy) >= 0).toList()
+        ..sort((a, b) => '${a['inicio']}'.compareTo('${b['inicio']}'));
+      return _demo(filas.take(6).toList());
+    }
+    return await _db
+        .from('cronograma')
+        .select('*, convocatorias(titulo)')
+        .gte('termino', hoy)
+        .order('inicio')
+        .limit(6);
+  }
+
+  static Future<List<Map<String, dynamic>>> documentosRecientes() async {
+    if (Config.demo) return _demo(Demo.documentos);
+    return await _db
+        .from('documentos')
+        .select('*, convocatorias(titulo)')
+        .order('fecha_publicacion', ascending: false)
+        .limit(30);
+  }
+
+  static Future<List<Map<String, dynamic>>> buscar(String q) async {
+    if (Config.demo) return _demo(Demo.buscar(q));
+    final r = await _db.rpc('buscar_fragmentos', params: {'q': q, 'limite': 20});
+    return List<Map<String, dynamic>>.from(r as List);
+  }
+
+  // ---- Seguimientos y avisos ----
+  static Future<bool> sigue(String convocatoriaId) async {
+    if (Config.demo) return Demo.seguidas.contains(convocatoriaId);
+    await asegurarSesion();
+    final r = await _db
+        .from('seguimientos')
+        .select('id')
+        .eq('convocatoria_id', convocatoriaId)
+        .maybeSingle();
+    return r != null;
+  }
+
+  static Future<void> seguir(String convocatoriaId, bool activar) async {
+    if (Config.demo) {
+      activar ? Demo.seguidas.add(convocatoriaId) : Demo.seguidas.remove(convocatoriaId);
+      return;
+    }
+    await asegurarSesion();
+    if (activar) {
+      await _db.from('seguimientos').upsert(
+        {'convocatoria_id': convocatoriaId},
+        onConflict: 'user_id,convocatoria_id',
+      );
+    } else {
+      await _db.from('seguimientos').delete().eq('convocatoria_id', convocatoriaId);
+    }
+  }
+
+  static Future<List<Map<String, dynamic>>> avisos() async {
+    if (Config.demo) return _demo(Demo.avisos);
+    await asegurarSesion();
+    return await _db
+        .from('avisos')
+        .select('*, documentos(titulo, convocatoria_id)')
+        .order('creado_en', ascending: false);
+  }
+
+  static Future<void> marcarLeido(int id) async {
+    if (Config.demo) {
+      Demo.avisos.firstWhere((a) => a['id'] == id)['leido'] = true;
+      return;
+    }
+    await _db.from('avisos').update({'leido': true}).eq('id', id);
+  }
+
+  static String? urlArchivo(String? path) => path == null || Config.demo
+      ? null
+      : _db.storage.from('documentos').getPublicUrl(path);
+
+  // ---- IA ----
+  static Future<Map<String, dynamic>> preguntar(String pregunta) async {
+    if (Config.demo) {
+      return Future.delayed(const Duration(milliseconds: 900), () => Demo.respuesta(pregunta));
+    }
+    final r = await http.post(
+      Uri.parse('${Config.apiBase}/api/preguntar'),
+      headers: {'Content-Type': 'application/json'},
+      body: jsonEncode({'pregunta': pregunta}),
+    );
+    final cuerpo = jsonDecode(utf8.decode(r.bodyBytes)) as Map<String, dynamic>;
+    if (r.statusCode != 200) {
+      throw Exception(cuerpo['error'] ?? 'Error ${r.statusCode}');
+    }
+    return cuerpo;
+  }
+}

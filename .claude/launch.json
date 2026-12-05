@@ -1,0 +1,12 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "willakuy-web-demo",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": ["--yes", "http-server", "app/build/web", "-p", "8080", "-c-1", "--proxy", "http://localhost:8080?"],
+      "port": 8080
+    }
+  ]
+}
+

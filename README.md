@@ -1,0 +1,71 @@
+# Willakuy
+
+Convocatorias y documentos oficiales de educación en Ayacucho, con su fuente y respuestas de IA con citas.
+Web y Android con Flutter, datos en Supabase y funciones de IA en Vercel (Gemini).
+
+```
+Flutter (web + Android) ──> Supabase (PostgreSQL, Auth anónimo, Storage)
+         │
+         └──> Vercel /api/preguntar ──> Gemini        (respuestas con citas)
+              Vercel /api/ingestar  ──> unpdf | Gemini (texto o OCR + cronograma)
+```
+
+| Carpeta | Contenido | Responsable |
+|---|---|---|
+| `supabase/` | `schema.sql` (tablas, búsqueda, avisos, seguridad) y `seed.sql` (datos sintéticos) | Dev 1 |
+| `api/` | Funciones de Vercel `ingestar.js` y `preguntar.js` | Dev 1 |
+| `app/lib/pantallas/documentos.dart`, `preguntar.dart` | Pantallas de documentos e IA | Dev 1 |
+| `app/lib/pantallas/convocatorias.dart`, `convocatoria_detalle.dart`, `avisos.dart`, `tema.dart` | Pantallas de convocatorias y estilo | Dev 2 |
+
+Cada uno edita solo sus archivos. `datos.dart` y `main.dart` son compartidos: avisar antes de cambiarlos.
+
+## 1. Supabase (una vez)
+1. Crea el proyecto en supabase.com.
+2. En **SQL Editor** ejecuta `supabase/schema.sql` y luego `supabase/seed.sql`.
+3. En **Authentication > Sign In / Providers** activa **Allow anonymous sign-ins**.
+4. Copia de **Project Settings > API**: la URL, la clave anon/publishable (para Flutter) y la `service_role` (solo para Vercel).
+
+## 2. Claves
+- `.env.example` → copia a `.env.local` con las claves de Supabase, `GEMINI_API_KEY` (aistudio.google.com) y un `ADMIN_TOKEN` aleatorio.
+- `app/env.example.json` → copia a `app/env.json` con la URL y la clave anon de Supabase.
+- Ninguno de los dos archivos se sube a git.
+
+## 3. Correr en local
+```powershell
+npm install
+```
+```powershell
+cd app; flutter run -d chrome --dart-define-from-file=env.json
+```
+Para probar la IA en local, en otra terminal ejecuta `vercel dev` (puerto 3000) y en `app/env.json` pon `"API_BASE": "http://localhost:3000"`.
+
+## 4. Desplegar en Vercel
+1. `vercel link` y carga las variables de `.env.example` en **Settings > Environment Variables**.
+2. Compila la web con `API_BASE` vacío y despliega:
+```powershell
+npm run web
+```
+```powershell
+vercel deploy --prod
+```
+Vercel sirve `app/build/web` y las funciones `/api/*` en el mismo dominio.
+
+## 5. APK de Android
+En `env.json` pon `"API_BASE": "https://TU-APP.vercel.app"` y luego:
+```powershell
+cd app; flutter build apk --release --dart-define-from-file=env.json
+```
+
+## Cargar un documento real
+1. Sube el PDF o la imagen a Storage, bucket `documentos`.
+2. En la tabla `documentos` crea la fila con `titulo`, `convocatoria_id`, `archivo_path` (ruta en el bucket), `mime` y `fuente_url`.
+3. Procésalo:
+```powershell
+curl.exe -X POST https://TU-APP.vercel.app/api/ingestar -H "Authorization: Bearer TU_ADMIN_TOKEN" -H "Content-Type: application/json" -d '{\"documento_id\":\"UUID\"}'
+```
+Si el PDF trae texto se extrae directo; si es escaneado o imagen, Gemini lo transcribe. Al quedar `listo`, se crean avisos para quienes siguen la convocatoria.
+
+## Reglas del equipo
+- Solo datos sintéticos o documentos públicos. No guardar nombres ni DNI de postulantes.
+- Las claves solo en variables de entorno.
+- Commits pequeños y `git pull` antes de empezar cada tarea.
