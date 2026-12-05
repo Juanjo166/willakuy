@@ -136,7 +136,7 @@ class BotonDegradado extends StatelessWidget {
             onTap: onTap,
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 16),
-              child: Row(mainAxisSize: MainAxisSize.min, children: [
+              child: Row(mainAxisSize: MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, children: [
                 Text(texto, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 15)),
                 if (icono != null) ...[const SizedBox(width: 8), Icon(icono, color: Colors.white, size: 18)],
               ]),

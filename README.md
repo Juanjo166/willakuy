@@ -14,16 +14,20 @@ Flutter (web + Android) ──> Supabase (PostgreSQL, Auth anónimo, Storage)
 |---|---|---|
 | `supabase/` | `schema.sql` (tablas, búsqueda, avisos, seguridad) y `seed.sql` (datos sintéticos) | Dev 1 |
 | `api/` | Funciones de Vercel `ingestar.js` y `preguntar.js` | Dev 1 |
-| `app/lib/pantallas/documentos.dart`, `preguntar.dart` | Pantallas de documentos e IA | Dev 1 |
-| `app/lib/pantallas/convocatorias.dart`, `convocatoria_detalle.dart`, `avisos.dart`, `tema.dart` | Pantallas de convocatorias y estilo | Dev 2 |
+| `app/lib/pantallas/documentos.dart`, `preguntar.dart`, `admin.dart`, `app/lib/admin_datos.dart`, `sesion.dart` | Documentos, IA, sesión y administración | Dev 1 |
+| `app/lib/pantallas/convocatorias.dart`, `convocatoria_detalle.dart`, `avisos.dart`, `login.dart`, `perfil.dart`, `landing.dart`, `tema.dart` | Convocatorias, login, perfil, landing y estilo | Dev 2 |
 
 Cada uno edita solo sus archivos. `datos.dart` y `main.dart` son compartidos: avisar antes de cambiarlos.
 
 ## 1. Supabase (una vez)
 1. Crea el proyecto en supabase.com.
 2. En **SQL Editor** ejecuta `supabase/schema.sql` y luego `supabase/seed.sql`.
-3. En **Authentication > Sign In / Providers** activa **Allow anonymous sign-ins**.
-4. Copia de **Project Settings > API**: la URL, la clave anon/publishable (para Flutter) y la `service_role` (solo para Vercel).
+3. En **Authentication > Sign In / Providers** activa **Allow anonymous sign-ins** (botón "Continuar como invitado"). Para el demo puedes desactivar **Confirm email** y así las cuentas nuevas entran de inmediato.
+4. Crea tu cuenta desde la app y conviértete en administrador ejecutando en el SQL Editor:
+   ```sql
+   update perfiles set rol = 'admin' where id = (select id from auth.users where email = 'tu-correo@ejemplo.com');
+   ```
+5. Copia de **Project Settings > API**: la URL, la clave anon/publishable (para Flutter) y la `service_role` (solo para Vercel).
 
 ## 2. Claves
 - `.env.example` → copia a `.env.local` con las claves de Supabase, `GEMINI_API_KEY` (aistudio.google.com) y un `ADMIN_TOKEN` aleatorio.
@@ -56,7 +60,14 @@ En `env.json` pon `"API_BASE": "https://TU-APP.vercel.app"` y luego:
 cd app; flutter build apk --release --dart-define-from-file=env.json
 ```
 
+## Usuarios y roles
+- **Invitado:** entra sin cuenta (usuario anónimo de Supabase). Puede ver todo y seguir convocatorias en ese dispositivo; si luego crea su cuenta, conserva sus seguimientos.
+- **Usuario:** cuenta con correo y contraseña.
+- **Administrador:** ve **Perfil > Panel de administración**, donde sube PDF o imágenes, los procesa con IA y gestiona convocatorias. El rol solo se asigna por SQL.
+- En modo demo, cualquier correo que contenga `admin` entra como administrador.
+
 ## Cargar un documento real
+Lo normal es usar el panel de administración. Para hacerlo por script:
 1. Sube el PDF o la imagen a Storage, bucket `documentos`.
 2. En la tabla `documentos` crea la fila con `titulo`, `convocatoria_id`, `archivo_path` (ruta en el bucket), `mime` y `fuente_url`.
 3. Procésalo:

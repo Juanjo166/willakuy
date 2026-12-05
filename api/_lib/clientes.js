@@ -18,3 +18,15 @@ export function soloPost(req, res) {
   }
   return true;
 }
+
+// Autoriza con la sesión de un administrador (Bearer <access_token> de Supabase)
+// o con ADMIN_TOKEN (para scripts).
+export async function esAdmin(req) {
+  const token = (req.headers.authorization ?? '').replace(/^Bearer\s+/i, '');
+  if (!token) return false;
+  if (process.env.ADMIN_TOKEN && token === process.env.ADMIN_TOKEN) return true;
+  const { data } = await supabase.auth.getUser(token);
+  if (!data?.user) return false;
+  const { data: perfil } = await supabase.from('perfiles').select('rol').eq('id', data.user.id).single();
+  return perfil?.rol === 'admin';
+}

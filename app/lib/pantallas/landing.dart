@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../sesion.dart';
 import '../tema.dart';
 
 /// Página de presentación (primera vista en la web).
@@ -56,6 +57,10 @@ class _Barra extends StatelessWidget {
               TextButton(onPressed: () => context.go('/inicio'), child: const Text('Convocatorias')),
               TextButton(onPressed: () => context.go('/documentos'), child: const Text('Documentos')),
               const SizedBox(width: 12),
+            ],
+            if (!Sesion.activa) ...[
+              OutlinedButton(onPressed: () => context.go('/login'), child: const Text('Iniciar sesión')),
+              const SizedBox(width: 8),
             ],
             FilledButton(onPressed: () => context.go('/asistente'), child: const Text('Abrir asistente')),
           ]),

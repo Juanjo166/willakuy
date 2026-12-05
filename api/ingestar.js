@@ -1,5 +1,5 @@
 // POST /api/ingestar   { "documento_id": "<uuid>" }
-// Header: Authorization: Bearer <ADMIN_TOKEN>
+// Header: Authorization: Bearer <sesión de un admin> o Bearer <ADMIN_TOKEN>
 //
 // Lee el archivo del documento desde Supabase Storage y:
 //  1. Si es un PDF con texto, lo extrae página por página (gratis, sin IA).
@@ -7,7 +7,7 @@
 //  3. En ambos casos Gemini devuelve datos estructurados (tipo, número, cronograma).
 import { extractText, getDocumentProxy } from 'unpdf';
 import { Type } from '@google/genai';
-import { supabase, gemini, MODELO, soloPost } from './_lib/clientes.js';
+import { supabase, gemini, MODELO, soloPost, esAdmin } from './_lib/clientes.js';
 
 const MIN_CARACTERES_POR_PAGINA = 80;
 
@@ -69,7 +69,7 @@ function fechaValida(s) {
 
 export default async function handler(req, res) {
   if (!soloPost(req, res)) return;
-  if (req.headers.authorization !== `Bearer ${process.env.ADMIN_TOKEN}`) {
+  if (!(await esAdmin(req))) {
     return res.status(401).json({ error: 'No autorizado' });
   }
   const { documento_id } = req.body ?? {};
