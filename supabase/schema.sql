@@ -18,7 +18,7 @@ end $$;
 create table if not exists convocatorias (
   id           uuid primary key default gen_random_uuid(),
   titulo       text not null,
-  entidad      text not nul l,              -- DREA, UGEL Huamanga, ...
+  entidad      text not null,              -- DREA, UGEL Huamanga, ...
   tipo         text not null default 'otro', -- contrata_docente | cas | dl276 | otro
   estado       text not null default 'abierta' check (estado in ('abierta','en_proceso','cerrada')),
   fuente_url   text,
