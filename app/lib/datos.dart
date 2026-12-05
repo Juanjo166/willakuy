@@ -65,7 +65,7 @@ class Datos {
         .from('cronograma')
         .select('*, convocatorias(titulo)')
         .gte('termino', hoy)
-        .order('inicio')
+        .order('inicio', ascending: true)
         .limit(6);
   }
 
