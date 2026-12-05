@@ -6,7 +6,7 @@
 //  2. Si es escaneado o una imagen, Gemini lo transcribe (OCR).
 //  3. En ambos casos Gemini devuelve datos estructurados (tipo, número, cronograma).
 import { extractText, getDocumentProxy } from 'unpdf';
-import { Type } from '@google/genai';
+import { Type, ThinkingLevel } from '@google/genai';
 import { supabase, gemini, MODELO, soloPost, esAdmin } from './_lib/clientes.js';
 
 const MIN_CARACTERES_POR_PAGINA = 80;
@@ -34,8 +34,8 @@ const ESQUEMA = {
           orden: { type: Type.INTEGER },
           actividad: { type: Type.STRING },
           responsable: { type: Type.STRING },
-          inicio: { type: Type.STRING, description: 'YYYY-MM-DD' },
-          termino: { type: Type.STRING, description: 'YYYY-MM-DD' },
+          inicio: { type: Type.STRING, description: 'Fecha tal como aparece, de preferencia DD/MM/YYYY' },
+          termino: { type: Type.STRING, description: 'Fecha tal como aparece, de preferencia DD/MM/YYYY' },
         },
         required: ['actividad'],
       },
@@ -63,8 +63,23 @@ async function extraerTextoPdf(bytes) {
   }
 }
 
-function fechaValida(s) {
-  return s && /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : null;
+// Convierte la fecha que devuelve Gemini a YYYY-MM-DD para PostgreSQL.
+// Acepta YYYY-MM-DD y DD/MM/YYYY (también con "-" o "." y año de 2 dígitos).
+// No "corrige" el documento: 16/10/2026 se guarda tal cual aunque sea anterior al inicio.
+export function normalizarFecha(s) {
+  if (!s) return null;
+  const t = String(s).trim();
+  let a, m, d;
+  let r = t.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  if (r) [, a, m, d] = r;
+  else if ((r = t.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2}|\d{4})$/))) {
+    [, d, m, a] = r;
+    if (a.length === 2) a = `20${a}`;
+  } else return null;
+  const iso = `${a}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`;
+  // Descarta fechas imposibles (p. ej. 31/02/2026)
+  const f = new Date(`${iso}T00:00:00Z`);
+  return !Number.isNaN(f.getTime()) && f.toISOString().startsWith(iso) ? iso : null;
 }
 
 export default async function handler(req, res) {
@@ -109,6 +124,7 @@ export default async function handler(req, res) {
         responseMimeType: 'application/json',
         responseSchema: ESQUEMA,
         temperature: 0,
+        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
       },
     });
     const datos = JSON.parse(r.text);
@@ -135,8 +151,8 @@ export default async function handler(req, res) {
           orden: c.orden ?? i + 1,
           actividad: c.actividad,
           responsable: c.responsable ?? null,
-          inicio: fechaValida(c.inicio),
-          termino: fechaValida(c.termino),
+          inicio: normalizarFecha(c.inicio),
+          termino: normalizarFecha(c.termino),
         })),
       );
       if (e2) throw e2;

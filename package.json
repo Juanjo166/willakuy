@@ -4,7 +4,6 @@
   "type": "module",
   "engines": { "node": ">=20" },
   "scripts": {
-    "dev": "vercel dev",
     "web": "cd app && flutter build web --release --dart-define-from-file=env.json"
   },
   "dependencies": {

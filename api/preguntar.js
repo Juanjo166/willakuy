@@ -1,6 +1,6 @@
 // POST /api/preguntar   { "pregunta": "¿Cuándo es la entrevista del D.L. 276?" }
 // Responde solo con lo que dicen los documentos y cita cada fuente.
-import { Type } from '@google/genai';
+import { Type, ThinkingLevel } from '@google/genai';
 import { supabase, gemini, MODELO, soloPost } from './_lib/clientes.js';
 
 const STOPWORDS = new Set(('a al algo como con cual cuales cuando cuándo de del donde dónde el en es esta este ' +
@@ -69,6 +69,8 @@ export default async function handler(req, res) {
         responseMimeType: 'application/json',
         responseSchema: ESQUEMA,
         temperature: 0.1,
+        // Solo cita fragmentos ya recuperados: no necesita razonar (mucho más rápido)
+        thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL },
       },
     });
     const out = JSON.parse(r.text);
