@@ -44,13 +44,22 @@ cd app; flutter run -d chrome --dart-define-from-file=env.json
 Para probar la IA en local, en otra terminal ejecuta `vercel dev` (puerto 3000) y en `app/env.json` pon `"API_BASE": "http://localhost:3000"`.
 
 ## 4. Desplegar en Vercel
-1. `vercel link` y carga las variables de `.env.example` en **Settings > Environment Variables**.
-2. Compila la web con `API_BASE` vacío y despliega:
+Producción: **https://willakuy.vercel.app**. Vercel no tiene Flutter, así que se compila en la PC y se sube ya construido (los push a GitHub no despliegan).
+
+1. Una vez: `vercel link` y carga las variables de `.env.example` en **Settings > Environment Variables** (Production y Preview).
+2. Una vez: copia `app/env.json` como `app/env.prod.json` (ignorado por git) y deja `"API_BASE": ""`.
+3. Cada despliegue, desde la raíz:
 ```powershell
-npm run web
+cd app; flutter build web --release --dart-define-from-file=env.prod.json; cd ..
 ```
 ```powershell
-vercel deploy --prod
+vercel pull --yes --environment=production
+```
+```powershell
+vercel build --prod
+```
+```powershell
+vercel deploy --prebuilt --prod
 ```
 Vercel sirve `app/build/web` y las funciones `/api/*` en el mismo dominio.
 
