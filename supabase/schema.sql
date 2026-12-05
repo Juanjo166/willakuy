@@ -18,7 +18,7 @@ end $$;
 create table if not exists convocatorias (
   id           uuid primary key default gen_random_uuid(),
   titulo       text not null,
-  entidad      text not null,              -- DREA, UGEL Huamanga, ...
+  entidad      text not nul l,              -- DREA, UGEL Huamanga, ...
   tipo         text not null default 'otro', -- contrata_docente | cas | dl276 | otro
   estado       text not null default 'abierta' check (estado in ('abierta','en_proceso','cerrada')),
   fuente_url   text,
@@ -89,19 +89,19 @@ create table if not exists perfiles (
 );
 
 create or replace function es_admin() returns boolean
-language sql stable security definer set search_path = public as $
+language sql stable security definer set search_path = public as $$
   select exists (select 1 from perfiles where id = auth.uid() and rol = 'admin');
-$;
+$$;
 
 -- Crea el perfil al registrarse (también para invitados anónimos)
 create or replace function crear_perfil() returns trigger
-language plpgsql security definer set search_path = public as $
+language plpgsql security definer set search_path = public as $$
 begin
   insert into perfiles (id, nombre)
   values (new.id, coalesce(new.raw_user_meta_data->>'nombre', split_part(coalesce(new.email, ''), '@', 1)))
   on conflict (id) do nothing;
   return new;
-end $;
+end $$;
 
 drop trigger if exists auth_crear_perfil on auth.users;
 create trigger auth_crear_perfil after insert on auth.users
@@ -109,13 +109,13 @@ for each row execute function crear_perfil();
 
 -- Si un invitado se convierte en cuenta, actualizar su nombre
 create or replace function actualizar_perfil() returns trigger
-language plpgsql security definer set search_path = public as $
+language plpgsql security definer set search_path = public as $$
 begin
   if new.raw_user_meta_data->>'nombre' is distinct from old.raw_user_meta_data->>'nombre' then
     update perfiles set nombre = new.raw_user_meta_data->>'nombre' where id = new.id;
   end if;
   return new;
-end $;
+end $$;
 
 drop trigger if exists auth_actualizar_perfil on auth.users;
 create trigger auth_actualizar_perfil after update on auth.users
