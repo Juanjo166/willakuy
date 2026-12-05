@@ -35,12 +35,9 @@ class _Estado extends State<ConvocatoriasPantalla> {
         child: ListView(
           padding: EdgeInsets.zero,
           children: [
-            // Cabecera con degradado
+            // Cabecera con la foto del Arco
             Container(
-              decoration: const BoxDecoration(
-                gradient: Tema.degradado,
-                borderRadius: BorderRadius.vertical(bottom: Radius.circular(32)),
-              ),
+              decoration: Tema.fotoOscura(radio: const BorderRadius.vertical(bottom: Radius.circular(32))),
               child: SafeArea(
                 bottom: false,
                 child: Contenido(
@@ -48,7 +45,8 @@ class _Estado extends State<ConvocatoriasPantalla> {
                     padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Text('$_saludo 👋',
-                          style: t.headlineSmall?.copyWith(color: Colors.white, fontWeight: FontWeight.w800)),
+                          style: t.headlineMedium?.copyWith(
+                              color: Colors.white, fontWeight: FontWeight.w300, letterSpacing: -.5)),
                       const SizedBox(height: 6),
                       Text('Convocatorias oficiales de educación en Ayacucho',
                           style: t.bodyLarge?.copyWith(color: Colors.white.withValues(alpha: .85))),

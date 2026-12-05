@@ -26,9 +26,9 @@ class EstadoChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (texto, color) = switch (estado) {
-      'abierta' => ('Abierta', const Color(0xFF16A34A)),
+      'abierta' => ('Abierta', Tema.exito),
       'en_proceso' => ('En proceso', Tema.acento),
-      _ => ('Cerrada', const Color(0xFF64748B)),
+      _ => ('Cerrada', Tema.neutro),
     };
     return Semantics(
       label: 'Estado: $texto',
@@ -62,9 +62,9 @@ class Vacio extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.all(32),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Icon(icono, size: 48, color: Colors.black26),
+            Icon(icono, size: 48, color: Tema.neutro.withValues(alpha: .5)),
             const SizedBox(height: 12),
-            Text(mensaje, textAlign: TextAlign.center, style: const TextStyle(color: Colors.black54)),
+            Text(mensaje, textAlign: TextAlign.center, style: const TextStyle(color: Tema.suave)),
           ]),
         ),
       );
@@ -83,7 +83,7 @@ class Contenido extends StatelessWidget {
       );
 }
 
-/// Cabecera con degradado, común a todas las pantallas internas.
+/// Cabecera con la foto del Arco y velo oscuro, común a las pantallas internas.
 class CabeceraGradiente extends StatelessWidget {
   const CabeceraGradiente({
     required this.titulo,
@@ -103,10 +103,7 @@ class CabeceraGradiente extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
     return Container(
-      decoration: const BoxDecoration(
-        gradient: Tema.degradado,
-        borderRadius: BorderRadius.vertical(bottom: Radius.circular(32)),
-      ),
+      decoration: Tema.fotoOscura(radio: const BorderRadius.vertical(bottom: Radius.circular(32))),
       child: SafeArea(
         bottom: false,
         child: Contenido(
@@ -127,7 +124,8 @@ class CabeceraGradiente extends StatelessWidget {
                 ),
               if (arriba != null) ...[arriba!, const SizedBox(height: 12)],
               Text(titulo,
-                  style: t.headlineSmall?.copyWith(color: Colors.white, fontWeight: FontWeight.w800, height: 1.2)),
+                  style: t.headlineMedium?.copyWith(
+                      color: Colors.white, fontWeight: FontWeight.w300, height: 1.15, letterSpacing: -.5)),
               if (subtitulo != null) ...[
                 const SizedBox(height: 6),
                 Text(subtitulo!, style: t.bodyLarge?.copyWith(color: Colors.white.withValues(alpha: .85))),
@@ -165,8 +163,8 @@ class BuscadorBlanco extends StatelessWidget {
 (IconData, Color, String) estiloTipo(String? tipo) => switch (tipo) {
       'resolucion' => (Icons.gavel_rounded, Tema.violeta, 'Resolución'),
       'cronograma' => (Icons.event_note_rounded, Tema.celeste, 'Cronograma'),
-      'resultados' => (Icons.fact_check_rounded, const Color(0xFF16A34A), 'Resultados'),
-      'fe_erratas' => (Icons.edit_note_rounded, const Color(0xFFE5484D), 'Fe de erratas'),
+      'resultados' => (Icons.fact_check_rounded, Tema.exito, 'Resultados'),
+      'fe_erratas' => (Icons.edit_note_rounded, Tema.primario, 'Fe de erratas'),
       'comunicado' => (Icons.campaign_rounded, Tema.acento, 'Comunicado'),
       _ => (Icons.description_rounded, Tema.suave, 'Documento'),
     };
@@ -181,13 +179,13 @@ class TarjetaSuave extends StatelessWidget {
   Widget build(BuildContext context) => Container(
         decoration: BoxDecoration(
             color: Colors.white,
-            borderRadius: BorderRadius.circular(20),
+            borderRadius: BorderRadius.circular(24),
             border: Border.all(color: Tema.borde),
             boxShadow: Tema.sombra),
         child: Material(
           color: Colors.transparent,
           child: InkWell(
-            borderRadius: BorderRadius.circular(20),
+            borderRadius: BorderRadius.circular(24),
             onTap: onTap,
             child: Padding(padding: padding, child: child),
           ),
