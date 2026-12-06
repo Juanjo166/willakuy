@@ -1,0 +1,244 @@
+// Procesa un documento ya subido a Storage:
+//  1. Si es un PDF con texto, lo extrae página por página (gratis, sin IA).
+//  2. Si es escaneado o una imagen, Gemini lo transcribe (OCR).
+//  3. Gemini devuelve datos estructurados (tipo, número, resumen, cronograma) y,
+//     si el documento no tiene convocatoria, sugiere a cuál pertenece (o crea una).
+// Lo usan /api/ingestar (subida manual del admin) y el importador de la DREA.
+import { extractText, getDocumentProxy } from 'unpdf';
+import { Type, ThinkingLevel } from '@google/genai';
+import { supabase, gemini, MODELO } from './clientes.js';
+
+const MIN_CARACTERES_POR_PAGINA = 80;
+const MAX_BYTES_OCR = 18 * 1024 * 1024; // límite práctico para enviar el archivo a Gemini
+
+const TIPOS_CONVOCATORIA = ['contrata_docente', 'cas', 'dl276', 'otro'];
+const ESTADOS = ['abierta', 'en_proceso', 'cerrada'];
+
+function esquema(conConvocatoria) {
+  const props = {
+    paginas: {
+      type: Type.ARRAY,
+      description: 'Transcripción fiel de cada página en Markdown (vacío si ya se entregó el texto).',
+      items: {
+        type: Type.OBJECT,
+        properties: { pagina: { type: Type.INTEGER }, texto: { type: Type.STRING } },
+        required: ['pagina', 'texto'],
+      },
+    },
+    tipo: { type: Type.STRING, enum: ['comunicado', 'resolucion', 'cronograma', 'resultados', 'fe_erratas', 'otro'] },
+    numero: { type: Type.STRING, description: 'Número oficial del documento, si aparece.' },
+    resumen: { type: Type.STRING, description: 'Resumen de 1 o 2 oraciones.' },
+    cronograma: {
+      type: Type.ARRAY,
+      items: {
+        type: Type.OBJECT,
+        properties: {
+          orden: { type: Type.INTEGER },
+          actividad: { type: Type.STRING },
+          responsable: { type: Type.STRING },
+          inicio: { type: Type.STRING, description: 'Fecha tal como aparece, de preferencia DD/MM/YYYY' },
+          termino: { type: Type.STRING, description: 'Fecha tal como aparece, de preferencia DD/MM/YYYY' },
+        },
+        required: ['actividad'],
+      },
+    },
+  };
+  const required = ['paginas', 'tipo', 'resumen'];
+  if (conConvocatoria) {
+    props.convocatoria = {
+      type: Type.OBJECT,
+      description: 'A qué proceso (convocatoria) pertenece el documento.',
+      properties: {
+        accion: { type: Type.STRING, enum: ['existente', 'nueva', 'ninguna'] },
+        id: { type: Type.STRING, description: 'Si accion = existente: el id de la lista CONVOCATORIAS.' },
+        titulo: { type: Type.STRING, description: 'Si accion = nueva: nombre corto y general del proceso con su año.' },
+        tipo: { type: Type.STRING, enum: TIPOS_CONVOCATORIA },
+        estado: { type: Type.STRING, enum: ESTADOS, description: 'Estado del proceso según este documento.' },
+      },
+      required: ['accion'],
+    };
+    required.push('convocatoria');
+  }
+  return { type: Type.OBJECT, properties: props, required };
+}
+
+const INSTRUCCIONES = `Eres un transcriptor de documentos oficiales peruanos de educación.
+Reglas:
+- Copia el texto y los números EXACTAMENTE como aparecen, incluso si parecen errores
+  (por ejemplo una fecha de término anterior a la de inicio). Nunca corrijas.
+- Las tablas van en formato de tabla Markdown.
+- Omite firmas y sellos; escribe [firma] o [sello] en su lugar.
+- No incluyas nombres ni DNI de personas en "resumen".
+- En "cronograma" solo pon filas que estén en el documento.`;
+
+const INSTRUCCIONES_CONVOCATORIA = `
+Sobre "convocatoria":
+- Un documento pertenece a una convocatoria si es parte de un proceso de selección: contratación
+  (docente, CAS, D.L. 276), encargatura de directores, nombramiento, adjudicación de plazas, etc.
+- Si es del MISMO proceso y año que una de la lista CONVOCATORIAS, usa accion "existente" con su id.
+- Si es un proceso que no está en la lista, usa accion "nueva" con un título corto y general del
+  proceso (p. ej. "Contratación de personal administrativo D.L. 276 - 2027"), no el título del comunicado.
+- Documentos de gestión, manuales, boletines, saludos o avisos generales: accion "ninguna".
+- tipo: contrata_docente (contrato docente), cas (CAS), dl276 (D.L. 276), otro (encargaturas, directivos, etc.).
+- estado: "abierta" si recibe postulaciones; "en_proceso" si está en evaluación, entrevistas o resultados
+  preliminares; "cerrada" si son resultados finales o la adjudicación ya concluyó.`;
+
+async function extraerTextoPdf(bytes) {
+  try {
+    const pdf = await getDocumentProxy(new Uint8Array(bytes));
+    const { text } = await extractText(pdf, { mergePages: false });
+    return text; // un string por página
+  } catch {
+    return null;
+  }
+}
+
+// Convierte la fecha que devuelve Gemini a YYYY-MM-DD para PostgreSQL.
+// Acepta YYYY-MM-DD y DD/MM/YYYY (también con "-" o "." y año de 2 dígitos).
+// No "corrige" el documento: 16/10/2026 se guarda tal cual aunque sea anterior al inicio.
+export function normalizarFecha(s) {
+  if (!s) return null;
+  const t = String(s).trim();
+  let a, m, d;
+  let r = t.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  if (r) [, a, m, d] = r;
+  else if ((r = t.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2}|\d{4})$/))) {
+    [, d, m, a] = r;
+    if (a.length === 2) a = `20${a}`;
+  } else return null;
+  const iso = `${a}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`;
+  const f = new Date(`${iso}T00:00:00Z`);
+  return !Number.isNaN(f.getTime()) && f.toISOString().startsWith(iso) ? iso : null;
+}
+
+// Decide la convocatoria según la sugerencia de Gemini. Devuelve su id (o null).
+async function resolverConvocatoria(doc, sugerencia, existentes) {
+  if (!sugerencia || sugerencia.accion === 'ninguna') return null;
+  const estado = ESTADOS.includes(sugerencia.estado) ? sugerencia.estado : null;
+  if (sugerencia.accion === 'existente') {
+    const c = existentes.find((x) => x.id === sugerencia.id);
+    if (!c) return null;
+    // Avanza el estado (dispara avisos a quienes la siguen); nunca retrocede.
+    if (estado && ESTADOS.indexOf(estado) > ESTADOS.indexOf(c.estado)) {
+      await supabase.from('convocatorias').update({ estado }).eq('id', c.id);
+    }
+    return c.id;
+  }
+  const titulo = String(sugerencia.titulo ?? '').trim();
+  if (!titulo) return null;
+  const { data, error } = await supabase.from('convocatorias').insert({
+    titulo,
+    entidad: doc.entidad || 'DREA',
+    tipo: TIPOS_CONVOCATORIA.includes(sugerencia.tipo) ? sugerencia.tipo : 'otro',
+    estado: estado ?? 'abierta',
+    fuente_url: doc.fuente_url,
+  }).select('id').single();
+  if (error) throw error;
+  return data.id;
+}
+
+/**
+ * Procesa el documento y lo deja publicado ("listo").
+ * @param {object} doc fila de documentos (con archivo_path)
+ * @param {{ sugerirConvocatoria?: boolean }} op si el doc no tiene convocatoria, la IA la elige o crea
+ */
+export async function procesarDocumento(doc, { sugerirConvocatoria = false } = {}) {
+  await supabase.from('documentos').update({ estado_ingesta: 'procesando' }).eq('id', doc.id);
+  try {
+    const blob = (await supabase.storage.from('documentos').download(doc.archivo_path)).data;
+    if (!blob) throw new Error('No se pudo descargar el archivo');
+    const bytes = Buffer.from(await blob.arrayBuffer());
+    const mime = doc.mime || blob.type || 'application/pdf';
+
+    // 1) ¿Tiene texto propio?
+    const paginasTexto = mime === 'application/pdf' ? await extraerTextoPdf(bytes) : null;
+    const tieneTexto = paginasTexto?.length &&
+      paginasTexto.every((t) => t.trim().length >= MIN_CARACTERES_POR_PAGINA);
+    const origen = tieneTexto ? 'texto' : 'ocr';
+    if (!tieneTexto && bytes.length > MAX_BYTES_OCR) {
+      throw new Error(`Archivo escaneado muy grande para OCR (${(bytes.length / 1048576).toFixed(1)} MB)`);
+    }
+
+    const conConvocatoria = sugerirConvocatoria && !doc.convocatoria_id;
+    const existentes = conConvocatoria
+      ? (await supabase.from('convocatorias').select('id, titulo, entidad, tipo, estado')
+        .order('creado_en', { ascending: false }).limit(60)).data ?? []
+      : [];
+
+    // 2) Gemini: OCR si hace falta + datos estructurados
+    const contexto = [
+      doc.titulo ? `Título publicado: ${doc.titulo}` : '',
+      conConvocatoria
+        ? `CONVOCATORIAS:\n${existentes.map((c) => `- id=${c.id} | ${c.titulo} | ${c.entidad} | ${c.tipo} | ${c.estado}`).join('\n') || '- (ninguna)'}`
+        : '',
+    ].filter(Boolean).join('\n\n');
+    const partes = tieneTexto
+      ? [{ text: `${contexto}\n\nTexto del documento por páginas:\n\n${paginasTexto.map((t, i) => `--- Página ${i + 1} ---\n${t}`).join('\n\n')}\n\nDevuelve "paginas" vacío y completa el resto.` }]
+      : [{ inlineData: { mimeType: mime, data: bytes.toString('base64') } },
+         { text: `${contexto}\n\nTranscribe cada página y completa los datos.` }];
+
+    const r = await gemini.models.generateContent({
+      model: MODELO,
+      contents: [{ role: 'user', parts: partes }],
+      config: {
+        systemInstruction: INSTRUCCIONES + (conConvocatoria ? INSTRUCCIONES_CONVOCATORIA : ''),
+        responseMimeType: 'application/json',
+        responseSchema: esquema(conConvocatoria),
+        temperature: 0,
+        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+      },
+    });
+    const datos = JSON.parse(r.text);
+
+    const paginas = tieneTexto
+      ? paginasTexto.map((texto, i) => ({ pagina: i + 1, texto }))
+      : datos.paginas ?? [];
+
+    // 3) Convocatoria (antes del cronograma, para enlazarlo)
+    const convocatoriaId = conConvocatoria
+      ? await resolverConvocatoria(doc, datos.convocatoria, existentes)
+      : doc.convocatoria_id;
+
+    // 4) Guardar (reemplaza lo anterior si se reprocesa)
+    await supabase.from('fragmentos').delete().eq('documento_id', doc.id);
+    await supabase.from('cronograma').delete().eq('documento_id', doc.id);
+
+    const frags = paginas.filter((p) => p.texto?.trim())
+      .map((p) => ({ documento_id: doc.id, pagina: p.pagina, texto: p.texto }));
+    if (frags.length) {
+      const { error: e1 } = await supabase.from('fragmentos').insert(frags);
+      if (e1) throw e1;
+    }
+
+    if (datos.cronograma?.length) {
+      const { error: e2 } = await supabase.from('cronograma').insert(
+        datos.cronograma.map((c, i) => ({
+          documento_id: doc.id,
+          convocatoria_id: convocatoriaId,
+          orden: c.orden ?? i + 1,
+          actividad: c.actividad,
+          responsable: c.responsable ?? null,
+          inicio: normalizarFecha(c.inicio),
+          termino: normalizarFecha(c.termino),
+        })),
+      );
+      if (e2) throw e2;
+    }
+
+    delete datos.paginas;
+    await supabase.from('documentos').update({
+      estado_ingesta: 'listo', // dispara los avisos (trigger)
+      convocatoria_id: convocatoriaId,
+      origen_texto: origen,
+      tipo: datos.tipo ?? doc.tipo,
+      numero: doc.numero ?? datos.numero ?? null,
+      resumen: datos.resumen,
+      datos,
+    }).eq('id', doc.id);
+
+    return { ok: true, origen, paginas: paginas.length, cronograma: datos.cronograma?.length ?? 0, convocatoria_id: convocatoriaId, sugerencia: datos.convocatoria };
+  } catch (e) {
+    await supabase.from('documentos').update({ estado_ingesta: 'error' }).eq('id', doc.id);
+    throw e;
+  }
+}

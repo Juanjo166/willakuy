@@ -5,21 +5,11 @@
 //
 // Junta los avisos nuevos (sin correo enviado) de cada usuario con cuenta y le manda
 // UN correo con todos ellos, vía Resend. Los invitados no tienen correo: se omiten.
-import { timingSafeEqual } from 'node:crypto';
-import { supabase, soloPost, esAdmin } from './_lib/clientes.js';
+import { supabase, soloPost, esAdmin, autorizadoCron } from './_lib/clientes.js';
 
 const APP = (process.env.APP_URL || 'https://willakuy.lat').replace(/\/$/, '');
 const REMITENTE = process.env.CORREO_REMITENTE; // p. ej. 'Willakuy <avisos@tudominio.pe>'
 const VENTANA_HORAS = 48; // avisos más antiguos ya no se envían por correo
-
-function autorizadoCron(req) {
-  // Tolera espacios o comillas pegados por error al guardar la clave en Vault o Vercel
-  const limpio = (s) => String(s ?? '').trim().replace(/^["']|["']$/g, '').trim();
-  const esperado = limpio(process.env.NOTIFICAR_TOKEN);
-  const token = limpio((req.headers.authorization ?? '').replace(/^Bearer\s+/i, ''));
-  if (!esperado || !token || token.length !== esperado.length) return false;
-  return timingSafeEqual(Buffer.from(token), Buffer.from(esperado));
-}
 
 const escapar = (s) => String(s ?? '').replace(/[&<>"']/g, (c) =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);

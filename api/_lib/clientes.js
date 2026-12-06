@@ -1,3 +1,4 @@
+import { timingSafeEqual } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
 import { GoogleGenAI } from '@google/genai';
 
@@ -54,4 +55,14 @@ export async function esAdmin(req) {
   if (!data?.user) return false;
   const { data: perfil } = await supabase.from('perfiles').select('rol').eq('id', data.user.id).single();
   return perfil?.rol === 'admin';
+}
+
+// Tareas programadas de Supabase (pg_cron): Bearer <NOTIFICAR_TOKEN>.
+export function autorizadoCron(req) {
+  // Tolera espacios o comillas pegados por error al guardar la clave en Vault o Vercel
+  const limpio = (s) => String(s ?? '').trim().replace(/^["']|["']$/g, '').trim();
+  const esperado = limpio(process.env.NOTIFICAR_TOKEN);
+  const token = limpio((req.headers.authorization ?? '').replace(/^Bearer\s+/i, ''));
+  if (!esperado || !token || token.length !== esperado.length) return false;
+  return timingSafeEqual(Buffer.from(token), Buffer.from(esperado));
 }
