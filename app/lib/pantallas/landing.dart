@@ -64,9 +64,9 @@ class _Caracteristicas extends StatelessWidget {
   final bool movil;
 
   static const _items = [
-    (Icons.work_rounded, 'Convocatorias en un lugar', 'DREA y UGEL de Ayacucho, con filtros por estado y entidad.', Tema.primario),
+    (Icons.work_rounded, 'Convocatorias en un lugar', 'DREA y UGEL de Ayacucho, siempre con el cronograma vigente.', Tema.primario),
     (Icons.auto_awesome_rounded, 'Asistente con fuentes', 'Responde solo con documentos oficiales y te muestra cuál y en qué página.', Tema.violeta),
-    (Icons.event_available_rounded, 'Cronogramas al día', 'Si un comunicado reprograma fechas, verás siempre el cronograma vigente.', Tema.celeste),
+    (Icons.gavel_rounded, 'Resoluciones y normas', 'Resoluciones y directivas de la DREA, la Ley de Reforma Magisterial y la norma de matrícula.', Tema.celeste),
     (Icons.notifications_active_rounded, 'Avisos sin registro', 'Sigue una convocatoria y te avisamos cuando haya documentos nuevos.', Tema.acento),
   ];
 
@@ -75,7 +75,7 @@ class _Caracteristicas extends StatelessWidget {
     final t = Theme.of(context).textTheme;
     return _Ancho(
       child: Column(children: [
-        Text('Todo lo que necesitas para postular',
+        Text('Todo lo que necesitas, en un solo lugar',
             textAlign: TextAlign.center,
             style: t.displaySmall?.copyWith(fontWeight: FontWeight.w300, letterSpacing: -1)),
         const SizedBox(height: 12),
@@ -122,8 +122,8 @@ class _Pasos extends StatelessWidget {
   final bool movil;
 
   static const _pasos = [
-    ('1', 'Busca', 'Elige la convocatoria que te interesa.'),
-    ('2', 'Pregunta', 'Consulta fechas, requisitos o resultados.'),
+    ('1', 'Busca', 'Encuentra la convocatoria, resolución o norma que te interesa.'),
+    ('2', 'Pregunta', 'Consulta fechas, requisitos, trámites o resultados.'),
     ('3', 'Verifica', 'Abre el documento oficial citado.'),
   ];
 
@@ -175,7 +175,7 @@ class _Llamado extends StatelessWidget {
           padding: EdgeInsets.all(movil ? 32 : 56),
           decoration: Tema.fotoOscura(radio: BorderRadius.circular(32)),
           child: Column(children: [
-            Text('¿Tienes una duda sobre tu convocatoria?',
+            Text('¿Tienes una duda sobre un trámite o convocatoria?',
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.headlineSmall
                     ?.copyWith(color: Colors.white, fontWeight: FontWeight.w300, letterSpacing: -.5)),

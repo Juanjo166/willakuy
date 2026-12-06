@@ -77,6 +77,22 @@ class Datos {
     return await q.order('fecha_publicacion', ascending: false).limit(30);
   }
 
+  /// Cifras de la portada: documentos publicados y, de ellos, los del acervo institucional.
+  static const tiposAcervo = ['resolucion', 'directiva', 'oficio', 'normativa'];
+  static Future<({int documentos, int acervo})> cifrasDocumentos() async {
+    if (Config.demo) {
+      return _demo((
+        documentos: Demo.documentos.length,
+        acervo: Demo.documentos.where((d) => tiposAcervo.contains(d['tipo'])).length,
+      ));
+    }
+    final r = await Future.wait([
+      _db.from('documentos').count(CountOption.exact).eq('estado_ingesta', 'listo'),
+      _db.from('documentos').count(CountOption.exact).eq('estado_ingesta', 'listo').inFilter('tipo', tiposAcervo),
+    ]);
+    return (documentos: r[0], acervo: r[1]);
+  }
+
   static Future<List<Map<String, dynamic>>> buscar(String q) async {
     if (Config.demo) return _demo(Demo.buscar(q));
     final r = await _db.rpc('buscar_fragmentos', params: {'q': q, 'limite': 20});

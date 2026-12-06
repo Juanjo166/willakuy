@@ -30,12 +30,14 @@ class Portada extends StatefulWidget {
 
 class _PortadaState extends State<Portada> {
   List<Map<String, dynamic>>? _convocatorias;
+  ({int documentos, int acervo})? _documentos;
   int _actual = 0;
 
   @override
   void initState() {
     super.initState();
     _cargar();
+    _cargarDocumentos();
   }
 
   Future<void> _cargar() async {
@@ -45,6 +47,13 @@ class _PortadaState extends State<Portada> {
     } catch (_) {
       if (mounted) setState(() => _convocatorias = const []);
     }
+  }
+
+  Future<void> _cargarDocumentos() async {
+    try {
+      final c = await Datos.cifrasDocumentos();
+      if (mounted) setState(() => _documentos = c);
+    } catch (_) {/* la cifra queda en "—" */}
   }
 
   void _mover(int paso) {
@@ -97,7 +106,7 @@ class _PortadaState extends State<Portada> {
                   if (tam.width >= 1150) const SizedBox(width: 102),
                   Expanded(flex: 125, child: destacada),
                   const SizedBox(width: 20),
-                  Expanded(flex: 100, child: _Cifras(convocatorias: _convocatorias)),
+                  Expanded(flex: 100, child: _Cifras(convocatorias: _convocatorias, documentos: _documentos)),
                   const SizedBox(width: 20),
                   const Expanded(flex: 58, child: _TarjetaAsistente()),
                 ]),
@@ -327,7 +336,7 @@ class _Texto extends StatelessWidget {
         const SizedBox(height: 22),
         Text.rich(
           const TextSpan(children: [
-            TextSpan(text: 'Convocatorias\nclaras y '),
+            TextSpan(text: 'Documentos\noficiales, claros y '),
             TextSpan(text: 'al día', style: TextStyle(color: _C.rojo)),
           ]),
           style: TextStyle(
@@ -337,8 +346,8 @@ class _Texto extends StatelessWidget {
         ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 410),
           child: const Text(
-            'Plazas docentes y administrativas de educación en Ayacucho, con cronogramas actualizados '
-            'y el documento oficial que respalda cada dato.',
+            'Convocatorias, resoluciones, directivas y normas de la DREA y las UGEL de Ayacucho, '
+            'con el documento oficial que respalda cada dato.',
             style: TextStyle(fontSize: 15, height: 1.6, color: _C.suave),
           ),
         ),
@@ -358,6 +367,19 @@ class _Texto extends StatelessWidget {
                   SizedBox(width: 12),
                   Icon(Icons.arrow_forward_rounded, color: Colors.white, size: 16),
                 ]),
+              ),
+            ),
+          ),
+          Material(
+            color: Colors.transparent,
+            shape: const StadiumBorder(side: BorderSide(color: _C.tinta)),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: () => context.go('/documentos'),
+              child: const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 22, vertical: 14),
+                child: Text('Ver documentos',
+                    style: TextStyle(color: _C.tinta, fontSize: 13.5, fontWeight: FontWeight.w500)),
               ),
             ),
           ),
@@ -503,18 +525,19 @@ class _Destacada extends StatelessWidget {
 }
 
 class _Cifras extends StatelessWidget {
-  const _Cifras({required this.convocatorias});
+  const _Cifras({required this.convocatorias, required this.documentos});
   final List<Map<String, dynamic>>? convocatorias;
+  final ({int documentos, int acervo})? documentos;
 
   @override
   Widget build(BuildContext context) {
     final l = convocatorias;
-    final total = l == null ? '—' : '${l.length}';
     final abiertas = l == null ? '—' : '${l.where((c) => c['estado'] != 'cerrada').length}';
+    final d = documentos;
     final items = [
-      (Icons.description_outlined, total, 'Convocatorias'),
-      (Icons.event_available_outlined, abiertas, 'Abiertas o en proceso'),
-      (Icons.account_balance_outlined, '11', 'UGEL de la región'),
+      (Icons.event_available_outlined, abiertas, 'Convocatorias vigentes'),
+      (Icons.description_outlined, d == null ? '—' : '${d.documentos}', 'Documentos oficiales'),
+      (Icons.gavel_rounded, d == null ? '—' : '${d.acervo}', 'Resoluciones, directivas y normas'),
     ];
     return _Vidrio(
       opacidad: .4,
