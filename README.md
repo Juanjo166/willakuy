@@ -108,8 +108,15 @@ Si el PDF trae texto se extrae directo; si es escaneado o imagen, Gemini lo tran
 ## Importación automática (DREA y UGEL)
 Cada hora Supabase (pg_cron) llama a dos funciones, con el secreto `notificar_token` de Vault:
 - **Minuto 5 → `/api/importar-drea`** (migración 005): lee https://dreayacucho.gob.pe/avisos.
-- **Minuto 35 → `/api/importar-ugel`** (migración 006): lee la API de WordPress de las UGEL de
-  `api/_lib/ugel.js` (Huamanga, Huanca Sancos, Lucanas). Una IA descarta lo que no interesa a docentes.
+- **Minuto 35 → `/api/importar-ugel`** (migración 006): lee las 11 UGEL de `api/_lib/ugel.js`.
+  Una IA descarta lo que no interesa a docentes. Cada web se lee según cómo publica:
+
+  | Lector | UGEL |
+  |---|---|
+  | `wordpress` (API de WordPress) | Huamanga, Huanca Sancos, Lucanas, Páucar del Sara Sara, Parinacochas |
+  | `descargas` (Download Monitor) | Sucre |
+  | `rss` (feed de Joomla) | La Mar, Huanta |
+  | `gobpe` (buscador de gob.pe) | Cangallo, Víctor Fajardo, Vilcas Huamán |
 
 Cada una revisa los últimos 3 días, descarga los archivos nuevos (PDF, Google Drive o imagen),
 los procesa con IA, los une a una convocatoria de la misma entidad (o crea una) y los publica.
@@ -119,7 +126,8 @@ node scripts/importar-drea.mjs 2026-09-05
 node scripts/importar-ugel.mjs 2026-09-05
 node scripts/importar-ugel.mjs 2026-11-20 0 "" --ver   # solo muestra qué importaría
 ```
-Para sumar otra UGEL con WordPress, agrégala a `FUENTES` en `api/_lib/ugel.js`.
+Para sumar otra fuente, agrégala a `FUENTES` en `api/_lib/ugel.js` con su `tipo`.
+Archivos en Google Drive privados no se pueden descargar y se omiten.
 
 ## Reglas del equipo
 - Solo datos sintéticos o documentos públicos. No guardar nombres ni DNI de postulantes.

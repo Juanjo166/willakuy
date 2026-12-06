@@ -22,8 +22,10 @@ export const decodificar = (s) => s
 export const textoPlano = (html) => decodificar(String(html).replace(/<!--[\s\S]*?-->/g, ' ').replace(/<[^>]+>/g, ' '))
   .replace(/\s+/g, ' ').trim();
 
-export async function pedir(url) {
-  const r = await fetch(url, { headers: UA });
+export const TIEMPO_MAX_MS = 15000; // una web que no responde no debe colgar la importación
+
+export async function pedir(url, ms = TIEMPO_MAX_MS) {
+  const r = await fetch(url, { headers: UA, signal: AbortSignal.timeout(ms) });
   if (!r.ok) throw new Error(`${r.status} al leer ${url}`);
   return r;
 }
@@ -49,7 +51,7 @@ async function crearDocumento(pub, archivo, indice, total) {
   const { data: ya } = await supabase.from('documentos').select('id').eq('archivo_origen', archivo.origen).maybeSingle();
   if (ya) return null;
 
-  const r = await pedir(archivo.descarga ?? archivo.origen);
+  const r = await pedir(archivo.descarga ?? archivo.origen, 45000); // archivos grandes: más tiempo
   const bytes = Buffer.from(await r.arrayBuffer());
   if (bytes.length > MAX_BYTES) throw new Error(`Archivo muy grande (${(bytes.length / 1048576).toFixed(1)} MB)`);
   const { ext, mime } = tipoArchivo(bytes, archivo.origen);
