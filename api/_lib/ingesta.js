@@ -75,8 +75,11 @@ const INSTRUCCIONES_CONVOCATORIA = `
 Sobre "convocatoria":
 - Un documento pertenece a una convocatoria si es parte de un proceso de selección: contratación
   (docente, CAS, D.L. 276), encargatura de directores, nombramiento, adjudicación de plazas, etc.
-- Si es del MISMO proceso y año que una de la lista CONVOCATORIAS, usa accion "existente" con su id.
-- Si es un proceso que no está en la lista, usa accion "nueva" con un título corto y general del
+- Prefiere UNIR: si trata del mismo tipo de proceso (p. ej. contratación D.L. 276, encargatura de directores)
+  de la misma entidad y en fechas cercanas que una de la lista CONVOCATORIAS, usa accion "existente" con su id,
+  aunque el año del título difiera (un proceso de 2026 puede contratar "para el periodo 2027").
+  Fíjate en los documentos que ya tiene cada convocatoria.
+- Solo si es claramente otro proceso, usa accion "nueva" con un título corto y general del
   proceso (p. ej. "Contratación de personal administrativo D.L. 276 - 2027"), no el título del comunicado.
 - Documentos de gestión, manuales, boletines, saludos o avisos generales: accion "ninguna".
 - tipo: contrata_docente (contrato docente), cas (CAS), dl276 (D.L. 276), otro (encargaturas, directivos, etc.).
@@ -161,7 +164,7 @@ export async function procesarDocumento(doc, { sugerirConvocatoria = false } = {
 
     const conConvocatoria = sugerirConvocatoria && !doc.convocatoria_id;
     const existentes = conConvocatoria
-      ? (await supabase.from('convocatorias').select('id, titulo, entidad, tipo, estado')
+      ? (await supabase.from('convocatorias').select('id, titulo, entidad, tipo, estado, documentos(titulo, fecha_publicacion)')
         .order('creado_en', { ascending: false }).limit(60)).data ?? []
       : [];
 
@@ -169,7 +172,12 @@ export async function procesarDocumento(doc, { sugerirConvocatoria = false } = {
     const contexto = [
       doc.titulo ? `Título publicado: ${doc.titulo}` : '',
       conConvocatoria
-        ? `CONVOCATORIAS:\n${existentes.map((c) => `- id=${c.id} | ${c.titulo} | ${c.entidad} | ${c.tipo} | ${c.estado}`).join('\n') || '- (ninguna)'}`
+        ? `CONVOCATORIAS (con sus documentos más recientes):\n${existentes.map((c) =>
+          `- id=${c.id} | ${c.titulo} | ${c.entidad} | ${c.tipo} | ${c.estado}` +
+          (c.documentos ?? [])
+            .sort((a, b) => String(b.fecha_publicacion).localeCompare(String(a.fecha_publicacion)))
+            .slice(0, 4)
+            .map((d) => `\n    · ${String(d.fecha_publicacion).slice(0, 10)} ${d.titulo}`).join('')).join('\n') || '- (ninguna)'}`
         : '',
     ].filter(Boolean).join('\n\n');
     const partes = tieneTexto
