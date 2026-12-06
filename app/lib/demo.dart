@@ -53,7 +53,21 @@ class Demo {
         ],
       };
     }
-    return {'estado': 'sin_evidencia', 'respuesta': 'No encontré documentos oficiales que respondan esa pregunta.', 'fuentes': []};
+    const sugerencias = ['¿Cuándo es la entrevista del D.L. 276?', '¿Qué requisitos piden para el contrato docente 2027?'];
+    if (RegExp(r'^(hola|buenas|buenos|hi|hey|gracias)').hasMatch(p.trim())) {
+      return {
+        'estado': 'conversacion',
+        'respuesta': '¡Hola! Soy Willakuy, tu guía en las convocatorias de la DREA y las UGEL de Ayacucho. Ahora hay 1 convocatoria abierta (Contrato docente 2027) y 1 en proceso (D.L. 276). ¿Por cuál empezamos?',
+        'sugerencias': sugerencias,
+        'fuentes': [],
+      };
+    }
+    return {
+      'estado': 'sin_evidencia',
+      'respuesta': 'Aún no tengo un documento oficial con ese dato. Puedo contarte sobre el Contrato docente 2027 o el proceso D.L. 276.',
+      'sugerencias': sugerencias,
+      'fuentes': [],
+    };
   }
 
   static List<Map<String, dynamic>> buscar(String q) {

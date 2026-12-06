@@ -44,8 +44,16 @@ class _Estado extends State<PreguntarPantalla> {
 
   Future<void> _enviar([String? texto]) async {
     final p = (texto ?? _ctrl.text).trim();
-    if (p.length < 3 || _cargando) return;
+    if (p.isEmpty || _cargando) return;
     _ctrl.clear();
+    // Últimos mensajes, para que entienda preguntas de seguimiento ("¿y la entrevista?")
+    final historial = [
+      for (final m in _actual?.mensajes ?? <_Mensaje>[])
+        if (m.texto != null)
+          {'rol': 'usuario', 'texto': m.texto!}
+        else if (m.respuesta != null)
+          {'rol': 'asistente', 'texto': '${m.respuesta!['respuesta'] ?? ''}'},
+    ].reversed.take(6).toList().reversed.toList();
     setState(() {
       if (_actual == null) {
         _actual = _Chat(p);
@@ -57,7 +65,7 @@ class _Estado extends State<PreguntarPantalla> {
     _bajar();
     final chat = _actual!;
     try {
-      chat.mensajes.add(_Mensaje.ia(await Datos.preguntar(p)));
+      chat.mensajes.add(_Mensaje.ia(await Datos.preguntar(p, historial: historial)));
     } catch (e) {
       chat.mensajes.add(_Mensaje.error('No pude responder ahora. Intenta otra vez.'));
     }
@@ -83,7 +91,10 @@ class _Estado extends State<PreguntarPantalla> {
                 controller: _scroll,
                 padding: const EdgeInsets.fromLTRB(20, 20, 20, 8),
                 children: [
-                  for (final m in _actual!.mensajes) _Burbuja(m),
+                  for (final (i, m) in _actual!.mensajes.indexed)
+                    _Burbuja(m,
+                        // Sugerencias solo bajo la última respuesta
+                        onSugerencia: i == _actual!.mensajes.length - 1 && !_cargando ? _enviar : null),
                   if (_cargando) const _Escribiendo(),
                 ],
               ),
@@ -159,7 +170,7 @@ class _Historial extends StatelessWidget {
               Icon(Icons.verified_rounded, color: Tema.primario, size: 20),
               SizedBox(width: 10),
               Expanded(
-                child: Text('Respondo solo con documentos oficiales.',
+                child: Text('Te guío con documentos oficiales y te muestro la fuente.',
                     style: TextStyle(fontSize: 12, color: Tema.suave)),
               ),
             ]),
@@ -223,8 +234,9 @@ class _Bienvenida extends StatelessWidget {
 }
 
 class _Burbuja extends StatelessWidget {
-  const _Burbuja(this.m);
+  const _Burbuja(this.m, {this.onSugerencia});
   final _Mensaje m;
+  final ValueChanged<String>? onSugerencia;
 
   @override
   Widget build(BuildContext context) {
@@ -246,7 +258,8 @@ class _Burbuja extends StatelessWidget {
       );
     }
     final r = m.respuesta;
-    final sinEvidencia = r == null || r['estado'] == 'sin_evidencia';
+    final sinEvidencia = r?['estado'] == 'sin_evidencia';
+    final sugerencias = List<String>.from(r?['sugerencias'] ?? const []);
     final fuentes = List<Map<String, dynamic>>.from(r?['fuentes'] ?? []);
     return Padding(
       padding: const EdgeInsets.only(bottom: 20, right: 40),
@@ -275,7 +288,7 @@ class _Burbuja extends StatelessWidget {
                     child: Row(children: [
                       Icon(Icons.search_off_rounded, color: Tema.acento, size: 18),
                       SizedBox(width: 6),
-                      Text('Sin evidencia oficial', style: TextStyle(color: Tema.acento, fontWeight: FontWeight.w700)),
+                      Text('Aún no hay un documento con ese dato', style: TextStyle(color: Tema.acento, fontWeight: FontWeight.w700)),
                     ]),
                   ),
                 SelectableText(r?['respuesta'] ?? '', style: const TextStyle(fontSize: 15, height: 1.55)),
@@ -305,7 +318,7 @@ class _Burbuja extends StatelessWidget {
                             ),
                             const SizedBox(width: 10),
                             Expanded(
-                              child: Text('${f['titulo']} · ${f['numero'] ?? ''} · pág. ${f['pagina']}',
+                              child: Text([f['titulo'], f['numero'], if (f['pagina'] != null) 'pág. ${f['pagina']}'].where((x) => x != null && '$x'.isNotEmpty).join(' · '),
                                   style: const TextStyle(fontSize: 13), maxLines: 2, overflow: TextOverflow.ellipsis),
                             ),
                             const Icon(Icons.open_in_new_rounded, size: 16, color: Tema.primario),
@@ -314,6 +327,17 @@ class _Burbuja extends StatelessWidget {
                       ),
                   ]),
                 ),
+              ],
+              if (onSugerencia != null && sugerencias.isNotEmpty) ...[
+                const SizedBox(height: 14),
+                Wrap(spacing: 8, runSpacing: 8, children: [
+                  for (final s in sugerencias)
+                    ActionChip(
+                      avatar: const Icon(Icons.subdirectory_arrow_right_rounded, size: 16),
+                      label: Text(s),
+                      onPressed: () => onSugerencia!(s),
+                    ),
+                ]),
               ],
             ]),
           ),

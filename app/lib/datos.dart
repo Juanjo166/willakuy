@@ -134,14 +134,15 @@ class Datos {
       : _db.storage.from('documentos').getPublicUrl(path);
 
   // ---- IA ----
-  static Future<Map<String, dynamic>> preguntar(String pregunta) async {
+  /// [historial]: mensajes previos del chat, [{rol: usuario|asistente, texto}].
+  static Future<Map<String, dynamic>> preguntar(String pregunta, {List<Map<String, String>> historial = const []}) async {
     if (Config.demo) {
       return Future.delayed(const Duration(milliseconds: 900), () => Demo.respuesta(pregunta));
     }
     final r = await http.post(
       Uri.parse('${Config.apiBase}/api/preguntar'),
       headers: {'Content-Type': 'application/json'},
-      body: jsonEncode({'pregunta': pregunta}),
+      body: jsonEncode({'pregunta': pregunta, 'historial': historial}),
     );
     final cuerpo = jsonDecode(utf8.decode(r.bodyBytes)) as Map<String, dynamic>;
     if (r.statusCode != 200) {
