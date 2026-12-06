@@ -17,6 +17,9 @@ class Tema {
   static const exito = Color(0xFF4F7A3A);
   static const neutro = Color(0xFF8A8178);
 
+  /// Logo: el Arco de Ayacucho en un círculo terracota.
+  static const logo = 'assets/img/logo.png';
+
   /// Foto de fondo de la portada y las cabeceras.
   static const foto = 'assets/img/catedral.jpg';
 
@@ -115,7 +118,7 @@ class Tema {
   }
 }
 
-/// Logo propio: cuadro con degradado y burbuja de diálogo.
+/// Logo propio: el Arco de Ayacucho en un círculo terracota, con o sin nombre.
 class Logo extends StatelessWidget {
   const Logo({this.tam = 40, this.conTexto = true, this.claro = false, super.key});
   final double tam;
@@ -123,16 +126,7 @@ class Logo extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Row(mainAxisSize: MainAxisSize.min, children: [
-        Container(
-          width: tam,
-          height: tam,
-          decoration: BoxDecoration(
-            gradient: claro ? null : Tema.degradado,
-            color: claro ? Colors.white : null,
-            borderRadius: BorderRadius.circular(tam * .3),
-          ),
-          child: Icon(Icons.forum_rounded, size: tam * .55, color: claro ? Tema.tinta : Colors.white),
-        ),
+        Image.asset(Tema.logo, width: tam, height: tam, filterQuality: FilterQuality.high, semanticLabel: 'Willakuy'),
         if (conTexto) ...[
           SizedBox(width: tam * .3),
           Text('Willakuy',

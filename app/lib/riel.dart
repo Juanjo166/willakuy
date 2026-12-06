@@ -16,6 +16,11 @@ class RielNavegacion extends StatelessWidget {
   final Map<String, int> contadores;
   final ValueChanged<String> onIr;
 
+  /// Posición fija en pantalla (desde la esquina superior izquierda de la ventana).
+  /// La usan la portada y los módulos, para que la barra no "salte" al navegar.
+  static const izquierda = 44.0;
+  static const arriba = 144.0;
+
   static const destinos = [
     (Icons.home_rounded, '/', 'Inicio'),
     (Icons.grid_view_rounded, '/inicio', 'Convocatorias'),
@@ -126,6 +131,135 @@ class _Boton extends StatelessWidget {
             isLabelVisible: contador > 0,
             label: Text('$contador'),
             child: Icon(icono, size: 19, color: sel ? Colors.white : Tema.tinta),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/// Barra inferior para móvil: píldora con íconos, y el nombre solo en la
+/// sección abierta para que siempre quepa (incluso "Documentos").
+class BarraMovil extends StatelessWidget {
+  const BarraMovil({
+    required this.destinos,
+    required this.actual,
+    required this.onIr,
+    this.contadores = const {},
+    super.key,
+  });
+
+  /// (ícono, ícono seleccionado, nombre) de cada sección.
+  final List<(IconData, IconData, String)> destinos;
+  final int actual;
+  final ValueChanged<int> onIr;
+
+  /// Número a mostrar sobre el ícono, por nombre de sección (p. ej. avisos sin leer).
+  final Map<String, int> contadores;
+
+  @override
+  Widget build(BuildContext context) => SafeArea(
+    top: false,
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(40),
+          boxShadow: Tema.sombra,
+        ),
+        child: Container(
+          padding: const EdgeInsets.all(6),
+          decoration: BoxDecoration(
+            color: Tema.crema,
+            borderRadius: BorderRadius.circular(40),
+            border: Border.all(color: Tema.borde),
+          ),
+          child: LayoutBuilder(
+            builder: (context, c) {
+              // En pantallas muy angostas, solo íconos.
+              final conNombre = c.maxWidth >= 300;
+              return Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  for (final (i, (icono, iconoSel, nombre)) in destinos.indexed)
+                    _ItemMovil(
+                      icono: i == actual ? iconoSel : icono,
+                      nombre: nombre,
+                      sel: i == actual,
+                      conNombre: conNombre,
+                      contador: contadores[nombre] ?? 0,
+                      onTap: () => onIr(i),
+                    ),
+                ],
+              );
+            },
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+class _ItemMovil extends StatelessWidget {
+  const _ItemMovil({
+    required this.icono,
+    required this.nombre,
+    required this.sel,
+    required this.conNombre,
+    required this.onTap,
+    this.contador = 0,
+  });
+  final IconData icono;
+  final String nombre;
+  final bool sel, conNombre;
+  final VoidCallback onTap;
+  final int contador;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    selected: sel,
+    label: contador > 0 ? '$nombre, $contador sin leer' : nombre,
+    excludeSemantics: true,
+    child: Tooltip(
+      message: nombre,
+      child: Material(
+        color: sel ? Tema.tinta : Colors.transparent,
+        shape: const StadiumBorder(),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: AnimatedSize(
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeOut,
+            child: Padding(
+              padding: EdgeInsets.symmetric(horizontal: sel && conNombre ? 14 : 12),
+              child: SizedBox(
+                height: 46,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Badge(
+                      isLabelVisible: contador > 0,
+                      label: Text('$contador'),
+                      child: Icon(icono, size: 21, color: sel ? Colors.white : Tema.tinta),
+                    ),
+                    if (sel && conNombre) ...[
+                      const SizedBox(width: 6),
+                      Text(
+                        nombre,
+                        maxLines: 1,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
           ),
         ),
       ),
