@@ -128,6 +128,23 @@ node scripts/evaluar.mjs evaluacion/preguntas.csv
   Calcula los indicadores 1, 2, 4, 6, 7 y 8 y deja en `evaluacion/resultados/` un CSV para los evaluadores A y B.
 - **Prueba de inyección de instrucciones:** `node scripts/probar-inyeccion.mjs` (4 casos con un documento trampa).
 
+## Acervo documentario de la DREA (resoluciones, directivas y oficios)
+Se importa lo que la DREA publica en https://dreayacucho.gob.pe/documentos (Resoluciones, Directivas y
+Documentos de interés). Aparecen en **Documentos** con sus filtros y el asistente las usa como fuente.
+Al leer cada documento, la IA decide su alcance:
+- **General** (aprueba directivas, cronogramas, convocatorias, requisitos, comités...): se indexa completo,
+  con un título claro (p. ej. "RDRS N° 01147-2026 — Aprueba el cronograma de adjudicación...").
+- **Sobre una persona** (licencia, cese, reasignación, pago...): solo se guarda número, fecha y asunto sin
+  nombres; el texto no se indexa y el PDF se abre en la web de la DREA.
+
+Solo se une a una convocatoria que ya existe (nunca crea una). La revisión diaria va en la llamada de las
+7 a. m. (hora de Lima) de `/api/importar-drea` (últimos 7 días). Carga inicial o de otros años, desde la PC:
+```powershell
+node scripts/importar-acervo.mjs 2025-01-01 0 --ver   # solo muestra qué importaría
+node scripts/importar-acervo.mjs 2025-01-01           # importa
+node scripts/importar-acervo.mjs 2024-01-01 0 --cat=3   # una categoría: 2 resoluciones, 3 directivas, 1 de interés
+```
+
 ## Importación automática (DREA y UGEL)
 Cada hora Supabase (pg_cron) llama a dos funciones, con el secreto `notificar_token` de Vault:
 - **Minuto 5 → `/api/importar-drea`** (migración 005): lee https://dreayacucho.gob.pe/avisos.

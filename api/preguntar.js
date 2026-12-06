@@ -175,7 +175,8 @@ async function catalogo() {
     supabase.from('convocatorias').select('id, titulo, entidad, estado').order('actualizado_en', { ascending: false }).limit(30),
     supabase.from('documentos')
       .select('id, titulo, tipo, numero, entidad, fecha_publicacion, resumen, fuente_url, archivo_path, convocatorias(titulo)')
-      .eq('estado_ingesta', 'listo').order('fecha_publicacion', { ascending: false }).limit(25), // contexto corto = más rápido
+      .eq('estado_ingesta', 'listo').or('datos->>alcance.is.null,datos->>alcance.neq.personal') // actos sobre una persona: no
+      .order('fecha_publicacion', { ascending: false }).limit(25), // contexto corto = más rápido
     supabase.from('cronograma').select('actividad, inicio, termino, convocatorias(titulo)')
       .gte('inicio', hoyIso).order('inicio', { ascending: true }).limit(10),
   ]);

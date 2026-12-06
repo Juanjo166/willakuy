@@ -69,7 +69,8 @@ async function crearDocumento(pub, archivo, indice, total) {
   const titulo = total > 1 ? `${pub.titulo} (${indice + 1} de ${total})` : pub.titulo;
   const { data, error } = await supabase.from('documentos').insert({
     titulo: titulo.slice(0, 300),
-    tipo: 'comunicado',
+    tipo: pub.tipo ?? 'comunicado',
+    numero: pub.numero?.slice(0, 200) ?? null,
     entidad: pub.entidad,
     fecha_publicacion: pub.fecha,
     fuente_url: pub.url,
@@ -112,9 +113,10 @@ export async function procesarPublicaciones(pubs, { archivosDe, limite = Infinit
         if (!doc) continue;
         resultado.nuevos++;
         try {
-          const r = await procesarDocumento(doc, { sugerirConvocatoria: true });
+          const r = await procesarDocumento(doc, { sugerirConvocatoria: true, acervo: pub.acervo, asunto: pub.asunto });
           resultado.publicados++;
-          log(`✓ [${pub.entidad}] ${doc.titulo} [${r.origen}, ${r.paginas} pág., cronograma ${r.cronograma}, conv: ${r.sugerencia?.accion ?? '-'}${r.sugerencia?.titulo ? ` «${r.sugerencia.titulo}»` : ''}]`);
+          if (r.alcance === 'personal') resultado.personales = (resultado.personales ?? 0) + 1;
+          log(`✓ [${pub.entidad}] ${r.titulo ?? doc.titulo} [${r.origen}, ${r.paginas} pág.${r.alcance ? `, ${r.alcance}` : ''}, cronograma ${r.cronograma}, conv: ${r.sugerencia?.accion ?? '-'}${r.sugerencia?.titulo ? ` «${r.sugerencia.titulo}»` : ''}]`);
         } catch (e) {
           resultado.errores.push({ titulo: doc.titulo, error: String(e?.message ?? e) });
           log(`✗ ${doc.titulo}: ${e?.message ?? e}`);

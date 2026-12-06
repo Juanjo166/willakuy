@@ -70,3 +70,70 @@ export async function importarAvisos({ desde, maxPaginas = 20, limite = Infinity
   const nuevos = avisos.filter((a) => !hechos.has(a.url));
   return procesarPublicaciones(nuevos, { archivosDe: archivosDelAviso, limite, hastaMs, log });
 }
+
+// ---------------------------------------------------------------
+// Acervo documentario: https://dreayacucho.gob.pe/documentos
+// Resoluciones, directivas y oficios. Cada uno se clasifica al leerlo:
+//  - alcance general: se indexa completo y el asistente puede usarlo;
+//  - sobre una persona (licencia, cese, reasignación...): solo número, fecha y enlace a la DREA.
+// ---------------------------------------------------------------
+export const CATEGORIAS_ACERVO = [
+  { id: 2, tipo: 'resolucion', nombre: 'Resoluciones' },
+  { id: 3, tipo: 'directiva', nombre: 'Directivas' },
+  { id: 1, tipo: 'oficio', nombre: 'Documentos de interés' },
+];
+
+/** Una página de una categoría: [{ url, titulo, asunto, fecha, tipo }] (más recientes primero). */
+export async function listarDocumentos(categoria, pagina = 1) {
+  const html = await (await pedir(`${BASE}/documentos?tipo%5B0%5D=${categoria.id}&page=${pagina}`)).text();
+  const docs = [];
+  const re = /<a target="_blank"[^>]*href="(\/storage\/documentos\/[^"]+)"[^>]*>([\s\S]*?)<\/a>/g;
+  for (const [, ruta, cuerpo] of html.matchAll(re)) {
+    const fecha = fechaLima(textoPlano(cuerpo));
+    if (!fecha) continue;
+    const titulo = textoPlano(cuerpo.match(/font-semibold uppercase[^>]*>([\s\S]*?)<\/div>/)?.[1] ?? '');
+    const asunto = textoPlano(cuerpo.match(/min-h-\[2\.5rem\][^>]*>([\s\S]*?)<\/div>/)?.[1] ?? '');
+    const url = new URL(decodificar(ruta), BASE).href;
+    if (!titulo || docs.some((d) => d.url === url)) continue;
+    // A veces el título publicado es solo "PDF": el número lo saca la IA del documento
+    const sinNumero = /^pdf$/i.test(titulo);
+    docs.push({
+      url, asunto, fecha, tipo: categoria.tipo, entidad: 'DREA', carpeta: 'drea-acervo', acervo: true,
+      titulo: sinNumero ? asunto.slice(0, 150) || 'Documento de la DREA' : titulo,
+      numero: sinNumero ? null : titulo,
+    });
+  }
+  return docs;
+}
+
+/**
+ * Importa el acervo publicado desde `desde` (ISO), del más antiguo al más nuevo.
+ * @param {{ desde: string, categorias?: number[], maxPaginas?: number, limite?: number,
+ *           hastaMs?: number, ver?: boolean, log?: Function }} op  ver = solo lista lo que importaría
+ */
+export async function importarAcervo({ desde, categorias, maxPaginas = 30, limite = Infinity, hastaMs = Infinity, ver = false, log = () => {} }) {
+  const docs = [];
+  for (const cat of CATEGORIAS_ACERVO.filter((c) => !categorias || categorias.includes(c.id))) {
+    let n = 0;
+    for (let p = 1; p <= maxPaginas; p++) {
+      const pagina = await listarDocumentos(cat, p);
+      await pausa();
+      if (!pagina.length) break;
+      const recientes = pagina.filter((d) => d.fecha >= desde);
+      docs.push(...recientes);
+      n += recientes.length;
+      if (pagina.at(-1).fecha < desde) break;
+    }
+    log(`${cat.nombre}: ${n} desde ${desde.slice(0, 10)}`);
+  }
+  docs.sort((a, b) => a.fecha.localeCompare(b.fecha));
+
+  const hechos = await yaImportadas(docs.map((d) => d.url));
+  const nuevos = docs.filter((d) => !hechos.has(d.url));
+  if (ver) {
+    for (const d of nuevos) log(`· ${d.fecha.slice(0, 10)} [${d.tipo}] ${d.titulo} — ${d.asunto}`);
+    return { revisados: 0, nuevos: nuevos.length, publicados: 0, errores: [], pendientes: nuevos.length };
+  }
+  // La publicación es el propio PDF: no hay página de detalle
+  return procesarPublicaciones(nuevos, { archivosDe: async (d) => [{ origen: d.url }], limite, hastaMs, log });
+}

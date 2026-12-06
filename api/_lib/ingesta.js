@@ -17,7 +17,7 @@ const MAX_PAGINAS_OCR = 12; // escaneos largos: se transcriben solo las primeras
 const TIPOS_CONVOCATORIA = ['contrata_docente', 'cas', 'dl276', 'otro'];
 const ESTADOS = ['abierta', 'en_proceso', 'cerrada'];
 
-function esquema(conConvocatoria) {
+function esquema(conConvocatoria, acervo) {
   const props = {
     paginas: {
       type: Type.ARRAY,
@@ -47,6 +47,11 @@ function esquema(conConvocatoria) {
     },
   };
   const required = ['paginas', 'tipo', 'resumen'];
+  if (acervo) {
+    props.alcance = { type: Type.STRING, enum: ['general', 'personal'] };
+    props.asunto = { type: Type.STRING, description: 'De qué trata, en una frase corta y sin nombres de personas.' };
+    required.push('alcance', 'asunto');
+  }
   if (conConvocatoria) {
     props.convocatoria = {
       type: Type.OBJECT,
@@ -73,6 +78,18 @@ Reglas:
 - Omite firmas y sellos; escribe [firma] o [sello] en su lugar.
 - No incluyas nombres ni DNI de personas en "resumen".
 - En "cronograma" solo pon filas que estén en el documento.`;
+
+const INSTRUCCIONES_ACERVO = `
+Sobre "alcance" y "asunto" (acervo de resoluciones, directivas y oficios de la DREA):
+- alcance "personal": el acto resuelve la situación de una o pocas personas identificadas
+  (licencia, cese, jubilación, reasignación, destaque, encargo de una persona, pago o reintegro, sanción,
+  felicitación a alguien, rectificación de datos, recurso de un servidor, etc.).
+- alcance "general": se aplica a muchos o a la institución: aprueba o modifica directivas, normas,
+  calendarios, cronogramas, procedimientos, comités, cuadros de mérito o plazas de un proceso, lineamientos,
+  orientaciones o comunicaciones dirigidas a instituciones educativas, UGEL o docentes en general.
+- asunto: frase de hasta 12 palabras que diga qué se dispone, con mayúscula inicial y sin nombres ni DNI.
+  Ej.: "Aprueba el cronograma de adjudicación por acto público 2026".
+- convocatoria: solo "existente" si el documento es claramente parte de un proceso de la lista; si no, "ninguna".`;
 
 const INSTRUCCIONES_CONVOCATORIA = `
 Sobre "convocatoria":
@@ -142,8 +159,9 @@ export function normalizarFecha(s) {
 }
 
 // Decide la convocatoria según la sugerencia de Gemini. Devuelve su id (o null).
-async function resolverConvocatoria(doc, sugerencia, existentes) {
+async function resolverConvocatoria(doc, sugerencia, existentes, { soloExistente = false } = {}) {
   if (!sugerencia || sugerencia.accion === 'ninguna') return null;
+  if (soloExistente && sugerencia.accion !== 'existente') return null;
   const estado = ESTADOS.includes(sugerencia.estado) ? sugerencia.estado : null;
   if (sugerencia.accion === 'existente') {
     const c = existentes.find((x) => x.id === sugerencia.id);
@@ -170,9 +188,12 @@ async function resolverConvocatoria(doc, sugerencia, existentes) {
 /**
  * Procesa el documento y lo deja publicado ("listo").
  * @param {object} doc fila de documentos (con archivo_path)
- * @param {{ sugerirConvocatoria?: boolean }} op si el doc no tiene convocatoria, la IA la elige o crea
+ * @param {{ sugerirConvocatoria?: boolean, acervo?: boolean, asunto?: string }} op
+ *   sugerirConvocatoria: si el doc no tiene convocatoria, la IA la elige o crea.
+ *   acervo: resolución, directiva u oficio del acervo de la DREA. Conserva su tipo, solo se une a una
+ *   convocatoria existente y, si trata de una persona, no se indexa su texto (solo número, fecha y enlace).
  */
-export async function procesarDocumento(doc, { sugerirConvocatoria = false } = {}) {
+export async function procesarDocumento(doc, { sugerirConvocatoria = false, acervo = false, asunto = '' } = {}) {
   await supabase.from('documentos').update({ estado_ingesta: 'procesando' }).eq('id', doc.id);
   let archivoGemini = null;
   try {
@@ -201,6 +222,7 @@ export async function procesarDocumento(doc, { sugerirConvocatoria = false } = {
     // 2) Gemini: OCR si hace falta + datos estructurados
     const contexto = [
       doc.titulo ? `Título publicado: ${doc.titulo}` : '',
+      asunto ? `Descripción publicada: ${asunto}` : '',
       conConvocatoria
         ? `CONVOCATORIAS (con sus documentos más recientes):\n${existentes.map((c) =>
           `- id=${c.id} | ${c.titulo} | ${c.entidad} | ${c.tipo} | ${c.estado}` +
@@ -228,9 +250,10 @@ export async function procesarDocumento(doc, { sugerirConvocatoria = false } = {
           model: MODELO,
           contents: [{ role: 'user', parts: partes }],
           config: {
-            systemInstruction: INSTRUCCIONES + (conConvocatoria ? INSTRUCCIONES_CONVOCATORIA : ''),
+            systemInstruction: INSTRUCCIONES + (conConvocatoria ? INSTRUCCIONES_CONVOCATORIA : '') +
+              (acervo ? INSTRUCCIONES_ACERVO : ''),
             responseMimeType: 'application/json',
-            responseSchema: esquema(conConvocatoria),
+            responseSchema: esquema(conConvocatoria, acervo),
             temperature: 0,
             thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
           },
@@ -254,10 +277,17 @@ export async function procesarDocumento(doc, { sugerirConvocatoria = false } = {
       ? paginasTexto.map((texto, i) => ({ pagina: i + 1, texto: texto.replace(/\u0000/g, '') }))
       : datos.paginas ?? []).map((p) => ({ ...p, texto: enmascararDni(p.texto) }));
 
+    // Acervo: un acto sobre una persona no se indexa ni se guarda (queda el enlace a la DREA)
+    const personal = acervo && datos.alcance === 'personal';
+    if (personal) {
+      paginas.length = 0;
+      datos.cronograma = [];
+    }
+
     // 3) Convocatoria (antes del cronograma, para enlazarlo)
-    const convocatoriaId = conConvocatoria
-      ? await resolverConvocatoria(doc, datos.convocatoria, existentes)
-      : doc.convocatoria_id;
+    const convocatoriaId = conConvocatoria && !personal
+      ? await resolverConvocatoria(doc, datos.convocatoria, existentes, { soloExistente: acervo })
+      : doc.convocatoria_id ?? null;
 
     // 4) Guardar (reemplaza lo anterior si se reprocesa)
     await supabase.from('fragmentos').delete().eq('documento_id', doc.id);
@@ -286,17 +316,29 @@ export async function procesarDocumento(doc, { sugerirConvocatoria = false } = {
     }
 
     delete datos.paginas;
-    await supabase.from('documentos').update({
+    const cambios = {
       estado_ingesta: 'listo', // dispara los avisos (trigger)
       convocatoria_id: convocatoriaId,
       origen_texto: origen,
-      tipo: datos.tipo ?? doc.tipo,
+      tipo: acervo ? doc.tipo : datos.tipo ?? doc.tipo,
       numero: doc.numero ?? datos.numero ?? null,
       resumen: datos.resumen,
       datos,
-    }).eq('id', doc.id);
+    };
+    if (acervo) {
+      // "RDRS N.° 00733-2026-GRA/GOB-GG-GRDS-DREA-DR." -> "RDRS N.° 00733-2026 — Aprueba ..."
+      const corto = String(doc.numero ?? datos.numero ?? '').replace(/[-\s]*GRA\b.*$/i, '').replace(/[.\s]+$/, '').trim();
+      const tema = String(datos.asunto || asunto || '').trim().replace(/\.$/, '');
+      if (tema) cambios.titulo = (corto ? `${corto} — ${tema}` : tema).slice(0, 300);
+    }
+    if (personal) {
+      cambios.datos = { alcance: 'personal', asunto: datos.asunto, numero: datos.numero ?? null };
+      cambios.archivo_path = null; // se abre el original en la web de la DREA
+    }
+    await supabase.from('documentos').update(cambios).eq('id', doc.id);
+    if (personal) await supabase.storage.from('documentos').remove([doc.archivo_path]);
 
-    return { ok: true, origen, paginas: paginas.length, cronograma: datos.cronograma?.length ?? 0, convocatoria_id: convocatoriaId, sugerencia: datos.convocatoria };
+    return { ok: true, origen, paginas: paginas.length, cronograma: datos.cronograma?.length ?? 0, convocatoria_id: convocatoriaId, sugerencia: datos.convocatoria, alcance: datos.alcance, titulo: cambios.titulo };
   } catch (e) {
     await supabase.from('documentos').update({ estado_ingesta: 'error' }).eq('id', doc.id);
     throw e;

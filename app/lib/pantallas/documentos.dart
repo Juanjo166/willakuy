@@ -22,6 +22,8 @@ class _Estado extends State<DocumentosPantalla> {
     (null, 'Todos'),
     ('comunicado', 'Comunicados'),
     ('resolucion', 'Resoluciones'),
+    ('directiva', 'Directivas'),
+    ('oficio', 'Oficios'),
     ('cronograma', 'Cronogramas'),
     ('resultados', 'Resultados'),
     ('fe_erratas', 'Fe de erratas'),
