@@ -412,7 +412,7 @@ select cron.schedule('willakuy-recordatorios', '0 12 * * *', $$ select public.ge
 -- La clave se guarda en Vault (ver README): select vault.create_secret('<NOTIFICAR_TOKEN>', 'notificar_token');
 select cron.schedule('willakuy-correos', '*/10 * * * *', $$
   select net.http_post(
-    url := 'https://willakuy.vercel.app/api/notificar',
+    url := 'https://willakuy.lat/api/notificar',
     headers := jsonb_build_object(
       'Content-Type', 'application/json',
       'Authorization', 'Bearer ' || (select decrypted_secret from vault.decrypted_secrets where name = 'notificar_token')

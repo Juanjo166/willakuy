@@ -8,7 +8,7 @@
 import { timingSafeEqual } from 'node:crypto';
 import { supabase, soloPost, esAdmin } from './_lib/clientes.js';
 
-const APP = (process.env.APP_URL || 'https://willakuy.vercel.app').replace(/\/$/, '');
+const APP = (process.env.APP_URL || 'https://willakuy.lat').replace(/\/$/, '');
 const REMITENTE = process.env.CORREO_REMITENTE; // p. ej. 'Willakuy <avisos@tudominio.pe>'
 const VENTANA_HORAS = 48; // avisos más antiguos ya no se envían por correo
 
