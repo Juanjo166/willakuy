@@ -174,8 +174,16 @@ class _PortadaState extends State<Portada> {
 
 /// Fondo translúcido con desenfoque.
 class _Vidrio extends StatelessWidget {
-  const _Vidrio({required this.child, this.radio = 28, this.padding = EdgeInsets.zero});
+  const _Vidrio({
+    required this.child,
+    this.radio = 28,
+    this.padding = EdgeInsets.zero,
+    this.opacidad = .74,
+  });
   final Widget child;
+
+  /// Cuánto tapa el fondo crema la foto (0 = transparente, 1 = sólido).
+  final double opacidad;
   final double radio;
   final EdgeInsets padding;
 
@@ -187,9 +195,9 @@ class _Vidrio extends StatelessWidget {
           child: Container(
             padding: padding,
             decoration: BoxDecoration(
-              color: _C.crema.withValues(alpha: .74),
+              color: _C.crema.withValues(alpha: opacidad),
               borderRadius: BorderRadius.circular(radio),
-              border: Border.all(color: Colors.white.withValues(alpha: .6)),
+              border: Border.all(color: Colors.white.withValues(alpha: .5)),
             ),
             child: child,
           ),
@@ -465,6 +473,7 @@ class _Destacada extends StatelessWidget {
     }
 
     return _Vidrio(
+      opacidad: .4,
       padding: const EdgeInsets.all(13),
       child: SizedBox(
         height: 150,
@@ -508,6 +517,7 @@ class _Cifras extends StatelessWidget {
       (Icons.account_balance_outlined, '11', 'UGEL de la región'),
     ];
     return _Vidrio(
+      opacidad: .4,
       padding: const EdgeInsets.symmetric(vertical: 26, horizontal: 8),
       child: Row(children: [
         for (final (i, (icono, valor, texto)) in items.indexed)
@@ -540,7 +550,7 @@ class _TarjetaAsistente extends StatelessWidget {
         child: BackdropFilter(
           filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
           child: Material(
-            color: const Color(0xD11E1A16),
+            color: const Color(0x991E1A16),
             child: InkWell(
               onTap: () => context.go('/asistente'),
               child: Container(
