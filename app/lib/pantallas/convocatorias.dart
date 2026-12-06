@@ -234,36 +234,41 @@ class _Tarjeta extends StatelessWidget {
         onTap: () => context.push('/inicio/convocatoria/${c['id']}'),
         child: Padding(
           padding: const EdgeInsets.all(18),
-          child: Row(children: [
+          // El estado va sobre el título: en el celular el título usa todo el ancho
+          // y la entidad y la fecha se ven completas.
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Container(
-              width: 50,
-              height: 50,
+              width: 46,
+              height: 46,
               decoration: BoxDecoration(
-                  color: Tema.primario.withValues(alpha: .08), borderRadius: BorderRadius.circular(16)),
+                  color: Tema.primario.withValues(alpha: .08), borderRadius: BorderRadius.circular(15)),
               child: const Icon(Icons.work_rounded, color: Tema.primario),
             ),
             const SizedBox(width: 14),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(c['titulo'], style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+                EstadoChip(c['estado']),
+                const SizedBox(height: 8),
+                Text(c['titulo'], style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16, height: 1.3)),
                 const SizedBox(height: 6),
-                Row(children: [
-                  const Icon(Icons.account_balance_rounded, size: 14, color: Tema.suave),
+                Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  const Padding(
+                    padding: EdgeInsets.only(top: 1),
+                    child: Icon(Icons.account_balance_rounded, size: 14, color: Tema.suave),
+                  ),
                   const SizedBox(width: 4),
-                  Flexible(
+                  Expanded(
                     child: Text('${c['entidad']} · ${fecha(c['actualizado_en'])}',
-                        overflow: TextOverflow.ellipsis,
                         style: const TextStyle(color: Tema.suave, fontSize: 13)),
                   ),
                 ]),
               ]),
             ),
-            const SizedBox(width: 8),
-            Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-              EstadoChip(c['estado']),
-              const SizedBox(height: 10),
-              const Icon(Icons.chevron_right_rounded, color: Tema.suave),
-            ]),
+            const SizedBox(width: 4),
+            const Padding(
+              padding: EdgeInsets.only(top: 12),
+              child: Icon(Icons.chevron_right_rounded, color: Tema.suave),
+            ),
           ]),
         ),
       ),

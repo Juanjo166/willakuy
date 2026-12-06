@@ -36,7 +36,7 @@ class _Estado extends State<PreguntarPantalla> {
 
   static const _sugerencias = [
     (Icons.event_rounded, '¿Cuándo es la entrevista del proceso D.L. 276?'),
-    (Icons.school_rounded, '¿Qué requisitos piden para el contrato docente 2027?'),
+    (Icons.school_rounded, '¿Qué plazas hay para contrato docente?'),
     (Icons.fact_check_rounded, '¿Cuándo se publican los resultados del CAS?'),
   ];
 
@@ -244,7 +244,7 @@ class _Burbuja extends StatelessWidget {
       return Align(
         alignment: Alignment.centerRight,
         child: Container(
-          margin: const EdgeInsets.only(bottom: 16, left: 60),
+          margin: EdgeInsets.only(bottom: 16, left: MediaQuery.sizeOf(context).width < 500 ? 36 : 60),
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
           decoration: const BoxDecoration(
             gradient: Tema.degradado,
@@ -262,7 +262,8 @@ class _Burbuja extends StatelessWidget {
     final sugerencias = List<String>.from(r?['sugerencias'] ?? const []);
     final fuentes = List<Map<String, dynamic>>.from(r?['fuentes'] ?? []);
     return Padding(
-      padding: const EdgeInsets.only(bottom: 20, right: 40),
+      // En el celular la respuesta usa todo el ancho
+      padding: EdgeInsets.only(bottom: 20, right: MediaQuery.sizeOf(context).width < 500 ? 0 : 40),
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
         const Logo(tam: 34, conTexto: false),
         const SizedBox(width: 12),
@@ -285,10 +286,13 @@ class _Burbuja extends StatelessWidget {
                 if (sinEvidencia)
                   const Padding(
                     padding: EdgeInsets.only(bottom: 8),
-                    child: Row(children: [
+                    child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Icon(Icons.search_off_rounded, color: Tema.acento, size: 18),
                       SizedBox(width: 6),
-                      Text('Aún no hay un documento con ese dato', style: TextStyle(color: Tema.acento, fontWeight: FontWeight.w700)),
+                      Flexible(
+                        child: Text('Aún no hay un documento con ese dato',
+                            style: TextStyle(color: Tema.acento, fontWeight: FontWeight.w700)),
+                      ),
                     ]),
                   ),
                 SelectableText(r?['respuesta'] ?? '', style: const TextStyle(fontSize: 15, height: 1.55)),
@@ -318,8 +322,8 @@ class _Burbuja extends StatelessWidget {
                             ),
                             const SizedBox(width: 10),
                             Expanded(
-                              child: Text([f['titulo'], f['numero'], if (f['pagina'] != null) 'pág. ${f['pagina']}'].where((x) => x != null && '$x'.isNotEmpty).join(' · '),
-                                  style: const TextStyle(fontSize: 13), maxLines: 2, overflow: TextOverflow.ellipsis),
+                              child: Text([f['titulo'], numeroAparte(f), if (f['pagina'] != null) 'pág. ${f['pagina']}'].where((x) => x != null && '$x'.isNotEmpty).join(' · '),
+                                  style: const TextStyle(fontSize: 13), maxLines: 3, overflow: TextOverflow.ellipsis),
                             ),
                             const Icon(Icons.open_in_new_rounded, size: 16, color: Tema.primario),
                           ]),
@@ -332,10 +336,27 @@ class _Burbuja extends StatelessWidget {
                 const SizedBox(height: 14),
                 Wrap(spacing: 8, runSpacing: 8, children: [
                   for (final s in sugerencias)
-                    ActionChip(
-                      avatar: const Icon(Icons.subdirectory_arrow_right_rounded, size: 16),
-                      label: Text(s),
-                      onPressed: () => onSugerencia!(s),
+                    // No es ActionChip: el chip corta el texto en una línea y en el
+                    // celular las preguntas largas se perdían.
+                    Material(
+                      color: Colors.white,
+                      shape: const StadiumBorder(side: BorderSide(color: Tema.borde)),
+                      child: InkWell(
+                        customBorder: const StadiumBorder(),
+                        onTap: () => onSugerencia!(s),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+                          child: Row(mainAxisSize: MainAxisSize.min, children: [
+                            const Icon(Icons.subdirectory_arrow_right_rounded, size: 16, color: Tema.primario),
+                            const SizedBox(width: 6),
+                            Flexible(
+                              child: Text(s,
+                                  style: const TextStyle(
+                                      color: Tema.tinta, fontWeight: FontWeight.w600, fontSize: 13.5, height: 1.3)),
+                            ),
+                          ]),
+                        ),
+                      ),
                     ),
                 ]),
               ],

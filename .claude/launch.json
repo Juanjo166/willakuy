@@ -27,6 +27,18 @@
         "app/build/web"
       ],
       "port": 8081
+    },
+    {
+      "name": "willakuy-web-demo-local",
+      "runtimeExecutable": "python",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "8082",
+        "-d",
+        "app/build/web-demo"
+      ],
+      "port": 8082
     }
   ]
 }

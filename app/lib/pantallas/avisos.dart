@@ -137,6 +137,7 @@ class _TarjetaInteresesEstado extends State<_TarjetaIntereses> {
 
   Future<void> _editar() async {
     final nuevo = await showModalBottomSheet<Intereses>(
+      useRootNavigator: true, // por encima de la barra inferior
       context: context,
       isScrollControlled: true,
       showDragHandle: true,

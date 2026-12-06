@@ -14,6 +14,14 @@ String fecha(dynamic v) {
   return d == null ? v.toString() : _fecha.format(d.toLocal());
 }
 
+/// Número oficial del documento, solo si no está ya en su título (evita "Comunicado 038-2026 · 038-2026").
+String? numeroAparte(Map d) {
+  final n = (d['numero'] ?? '').toString().trim();
+  if (n.isEmpty) return null;
+  String plano(String s) => s.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
+  return plano('${d['titulo'] ?? ''}').contains(plano(n)) ? null : n;
+}
+
 Future<void> abrir(String? url) async {
   if (url == null || url.isEmpty) return;
   await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
@@ -232,7 +240,7 @@ class TarjetaDocumento extends StatelessWidget {
             Text(d['titulo'], style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15, height: 1.3)),
             const SizedBox(height: 4),
             Text(
-              [if (d['numero'] != null) d['numero'], if (d['entidad'] != null) d['entidad'], fecha(d['fecha_publicacion'])]
+              [?numeroAparte(d), if (d['entidad'] != null) d['entidad'], fecha(d['fecha_publicacion'])]
                   .join(' · '),
               style: const TextStyle(color: Tema.suave, fontSize: 13),
             ),

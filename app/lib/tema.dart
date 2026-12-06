@@ -56,6 +56,8 @@ class Tema {
     final base = ThemeData(useMaterial3: true, colorScheme: esquema);
     final txt = GoogleFonts.plusJakartaSansTextTheme(base.textTheme)
         .apply(bodyColor: texto, displayColor: texto);
+    // Los botones reemplazan todo su estilo de texto: sin la fuente aquí, Android usa Roboto.
+    final boton = txt.labelLarge?.copyWith(fontWeight: FontWeight.w700, fontSize: 15);
     const pildora = StadiumBorder();
     const relleno = EdgeInsets.symmetric(horizontal: 24, vertical: 16);
     return base.copyWith(
@@ -79,17 +81,17 @@ class Tema {
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(shape: pildora, padding: relleno,
             backgroundColor: tinta, foregroundColor: Colors.white,
-            textStyle: const TextStyle(fontWeight: FontWeight.w700)),
+            textStyle: boton),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(shape: pildora, padding: relleno,
             side: const BorderSide(color: tinta), foregroundColor: tinta,
-            textStyle: const TextStyle(fontWeight: FontWeight.w700)),
+            textStyle: boton),
       ),
       floatingActionButtonTheme: const FloatingActionButtonThemeData(
           shape: pildora, backgroundColor: tinta, foregroundColor: Colors.white),
       textButtonTheme: TextButtonThemeData(
-        style: TextButton.styleFrom(foregroundColor: tinta, textStyle: const TextStyle(fontWeight: FontWeight.w600)),
+        style: TextButton.styleFrom(foregroundColor: tinta, textStyle: boton?.copyWith(fontWeight: FontWeight.w600)),
       ),
       progressIndicatorTheme: const ProgressIndicatorThemeData(color: tinta),
       inputDecorationTheme: InputDecorationTheme(
@@ -100,13 +102,23 @@ class Tema {
         enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(30), borderSide: const BorderSide(color: borde)),
         focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(30), borderSide: const BorderSide(color: tinta, width: 1.5)),
       ),
+      // El color del texto va explícito: si labelStyle no trae color, Flutter descarta el
+      // del chip y hereda el del entorno (en Android salía blanco sobre blanco).
       chipTheme: base.chipTheme.copyWith(
         shape: const StadiumBorder(side: BorderSide(color: borde)),
         backgroundColor: Colors.white,
         selectedColor: tinta,
         secondarySelectedColor: tinta,
-        labelStyle: const TextStyle(fontWeight: FontWeight.w600),
-        secondaryLabelStyle: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
+        labelStyle: txt.labelLarge?.copyWith(
+          fontWeight: FontWeight.w600,
+          color: WidgetStateColor.resolveWith((s) => s.contains(WidgetState.selected)
+              ? Colors.white
+              : s.contains(WidgetState.disabled)
+                  ? neutro
+                  : tinta),
+        ),
+        secondaryLabelStyle: txt.labelLarge?.copyWith(color: Colors.white, fontWeight: FontWeight.w600),
+        iconTheme: const IconThemeData(color: primario, size: 18),
         checkmarkColor: Colors.white,
       ),
       navigationBarTheme: NavigationBarThemeData(

@@ -245,7 +245,7 @@ class _Estado extends State<AdminPantalla> {
                                   style: TextStyle(fontSize: 11, color: Tema.violeta, fontWeight: FontWeight.w700),
                                 ),
                               Text(
-                                [if (d['numero'] != null) d['numero'], fecha(d['fecha_publicacion'])].join(' · '),
+                                [?numeroAparte(d), fecha(d['fecha_publicacion'])].join(' · '),
                                 style: const TextStyle(color: Tema.suave, fontSize: 12),
                               ),
                             ],

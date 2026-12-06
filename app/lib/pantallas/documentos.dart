@@ -38,7 +38,7 @@ class _Estado extends State<DocumentosPantalla> {
           CabeceraGradiente(
             titulo: 'Documentos oficiales',
             subtitulo: 'Resoluciones, comunicados y cronogramas con su fuente',
-            abajo: BuscadorBlanco(hint: 'Texto o número (p. ej. DEMO-2027-014)', onSubmitted: _buscar),
+            abajo: BuscadorBlanco(hint: 'Buscar por texto o número', onSubmitted: _buscar),
           ),
           Contenido(
             child: Padding(
