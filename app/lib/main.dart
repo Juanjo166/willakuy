@@ -13,6 +13,7 @@ import 'pantallas/convocatorias.dart';
 import 'pantallas/documentos.dart';
 import 'pantallas/landing.dart';
 import 'pantallas/login.dart';
+import 'pantallas/nueva_clave.dart';
 import 'pantallas/perfil.dart';
 import 'pantallas/preguntar.dart';
 import 'avisos_datos.dart';
@@ -35,9 +36,12 @@ Future<void> main() async {
 final _router = GoRouter(
   // En la web se abre la landing; en Android, directo a la app.
   initialLocation: kIsWeb ? '/' : '/inicio',
-  refreshListenable: Sesion.usuario,
+  refreshListenable: Sesion.cambios,
   redirect: (context, state) {
     final ruta = state.matchedLocation;
+    // Llegó desde el correo de "recuperar contraseña": primero la nueva clave.
+    if (Sesion.recuperando.value) return ruta == '/nueva-clave' ? null : '/nueva-clave';
+    if (ruta == '/nueva-clave') return '/login';
     final publica = ruta == '/' || ruta == '/login';
     if (!Sesion.activa && !publica) {
       return Uri(path: '/login', queryParameters: {'destino': state.uri.toString()}).toString();
@@ -57,6 +61,7 @@ final _router = GoRouter(
         destino: s.uri.queryParameters['destino'],
       ),
     ),
+    GoRoute(path: '/nueva-clave', builder: (_, _) => const NuevaClavePantalla()),
     StatefulShellRoute.indexedStack(
       builder: (context, state, shell) => _Marco(shell: shell),
       branches: [

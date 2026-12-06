@@ -60,6 +60,18 @@ class _Estado extends State<LoginPantalla> {
     }
   }
 
+  Future<void> _olvide() async {
+    final enviado = await showDialog<String>(
+      context: context,
+      builder: (_) => _DialogoRecuperar(email: _email.text.trim()),
+    );
+    if (enviado == null || !mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      behavior: SnackBarBehavior.floating,
+      content: Text('Si $enviado tiene una cuenta, te llegará un enlace para crear una nueva contraseña.'),
+    ));
+  }
+
   Future<void> _invitado() async {
     setState(() {
       _cargando = true;
@@ -184,6 +196,14 @@ class _Estado extends State<LoginPantalla> {
           ),
           validator: (v) => (v ?? '').length < 6 ? 'Mínimo 6 caracteres' : null,
         ),
+        if (!_registro)
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton(
+              onPressed: _cargando ? null : _olvide,
+              child: const Text('¿Olvidaste tu contraseña?'),
+            ),
+          ),
         if (_error != null) ...[
           const SizedBox(height: 14),
           Container(
@@ -234,6 +254,80 @@ class _Estado extends State<LoginPantalla> {
       ]),
     );
   }
+}
+
+/// Pide el correo y envía el enlace para crear una nueva contraseña.
+/// Devuelve el correo si se envió.
+class _DialogoRecuperar extends StatefulWidget {
+  const _DialogoRecuperar({required this.email});
+  final String email;
+  @override
+  State<_DialogoRecuperar> createState() => _DialogoRecuperarEstado();
+}
+
+class _DialogoRecuperarEstado extends State<_DialogoRecuperar> {
+  late final _email = TextEditingController(text: widget.email);
+  final _form = GlobalKey<FormState>();
+  bool _enviando = false;
+  String? _error;
+
+  Future<void> _enviar() async {
+    if (!_form.currentState!.validate()) return;
+    setState(() {
+      _enviando = true;
+      _error = null;
+    });
+    try {
+      await Sesion.recuperarClave(_email.text);
+      if (mounted) Navigator.pop(context, _email.text.trim());
+    } catch (e) {
+      if (mounted) setState(() => _error = mensajeError(e));
+    } finally {
+      if (mounted) setState(() => _enviando = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        backgroundColor: Colors.white,
+        surfaceTintColor: Colors.transparent,
+        title: const Text('Recuperar contraseña'),
+        content: Form(
+          key: _form,
+          child: SizedBox(
+            width: 360,
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              const Text(
+                'Escribe el correo de tu cuenta y te enviaremos un enlace para crear una nueva contraseña.',
+                style: TextStyle(color: Tema.suave, height: 1.5),
+              ),
+              const SizedBox(height: 16),
+              TextFormField(
+                controller: _email,
+                autofocus: widget.email.isEmpty,
+                keyboardType: TextInputType.emailAddress,
+                autofillHints: const [AutofillHints.email],
+                onFieldSubmitted: (_) => _enviar(),
+                decoration: const InputDecoration(prefixIcon: Icon(Icons.mail_outline_rounded), hintText: 'Correo electrónico'),
+                validator: (v) => RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch((v ?? '').trim()) ? null : 'Correo no válido',
+              ),
+              if (_error != null) ...[
+                const SizedBox(height: 12),
+                Text(_error!, style: const TextStyle(color: Color(0xFFB4232A))),
+              ],
+            ]),
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: _enviando ? null : () => Navigator.pop(context), child: const Text('Cancelar')),
+          FilledButton(
+            onPressed: _enviando ? null : _enviar,
+            child: _enviando
+                ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                : const Text('Enviar enlace'),
+          ),
+        ],
+      );
 }
 
 class _PanelLateral extends StatelessWidget {
