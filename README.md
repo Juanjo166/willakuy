@@ -108,7 +108,9 @@ Si el PDF trae texto se extrae directo; si es escaneado o imagen, Gemini lo tran
 ## Normas (leyes y reglamentos)
 Para que el asistente responda preguntas sobre la carrera docente (escalas, cese, licencias...), las normas se cargan
 como documentos de tipo `normativa` (aparecen en Documentos > Normas). Ya están la Ley N.° 29944 y su Reglamento
-(D.S. N.° 004-2013-ED), textos actualizados del Congreso. Para sumar otra, descarga el PDF oficial y ejecuta:
+(D.S. N.° 004-2013-ED), textos actualizados del Congreso, y para las familias la norma de matrícula
+(R.M. N.° 010-2026-MINEDU, que derogó la R.M. N.° 447-2020-MINEDU): matrícula, traslados, vacantes y gratuidad.
+Revisa cada año si el MINEDU la modifica o reemplaza. Para sumar otra, descarga el PDF oficial y ejecuta:
 ```powershell
 node scripts/cargar-norma.mjs ruta\norma.pdf https://url-oficial.pdf "Título" "Número" 2013-05-03 MINEDU
 ```
