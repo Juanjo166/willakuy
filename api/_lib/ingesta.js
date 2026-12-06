@@ -9,7 +9,9 @@ import { Type, ThinkingLevel } from '@google/genai';
 import { supabase, gemini, MODELO } from './clientes.js';
 
 const MIN_CARACTERES_POR_PAGINA = 80;
-const MAX_BYTES_OCR = 18 * 1024 * 1024; // límite práctico para enviar el archivo a Gemini
+const MAX_BYTES_EN_LINEA = 18 * 1024 * 1024; // más grande: se sube a la Files API de Gemini
+const MAX_BYTES_OCR = 48 * 1024 * 1024;      // límite de la Files API para PDFs (50 MB)
+const MAX_PAGINAS_OCR = 12; // escaneos largos: se transcriben solo las primeras (límite de salida de la IA)
 
 const TIPOS_CONVOCATORIA = ['contrata_docente', 'cas', 'dl276', 'otro'];
 const ESTADOS = ['abierta', 'en_proceso', 'cerrada'];
@@ -86,6 +88,27 @@ Sobre "convocatoria":
 - estado: "abierta" si recibe postulaciones; "en_proceso" si está en evaluación, entrevistas o resultados
   preliminares; "cerrada" si son resultados finales o la adjudicación ya concluyó.`;
 
+// JSON de Gemini: a veces llega vacío o con un escape de unicode mal formado
+function leerJson(texto) {
+  if (!texto?.trim()) throw new Error('La IA no devolvió datos');
+  try {
+    return JSON.parse(texto);
+  } catch {
+    return JSON.parse(texto.replace(/\\u(?![0-9a-fA-F]{4})/g, '\\\\u'));
+  }
+}
+
+// Archivo grande: se sube a la Files API y se referencia por URI
+async function subirAGemini(bytes, mime) {
+  let f = await gemini.files.upload({ file: new Blob([bytes], { type: mime }), config: { mimeType: mime } });
+  for (let i = 0; f.state === 'PROCESSING' && i < 30; i++) {
+    await new Promise((r) => setTimeout(r, 2000));
+    f = await gemini.files.get({ name: f.name });
+  }
+  if (f.state === 'FAILED') throw new Error('Gemini no pudo leer el archivo');
+  return f;
+}
+
 async function extraerTextoPdf(bytes) {
   try {
     const pdf = await getDocumentProxy(new Uint8Array(bytes));
@@ -147,6 +170,7 @@ async function resolverConvocatoria(doc, sugerencia, existentes) {
  */
 export async function procesarDocumento(doc, { sugerirConvocatoria = false } = {}) {
   await supabase.from('documentos').update({ estado_ingesta: 'procesando' }).eq('id', doc.id);
+  let archivoGemini = null;
   try {
     const blob = (await supabase.storage.from('documentos').download(doc.archivo_path)).data;
     if (!blob) throw new Error('No se pudo descargar el archivo');
@@ -180,26 +204,42 @@ export async function procesarDocumento(doc, { sugerirConvocatoria = false } = {
             .map((d) => `\n    · ${String(d.fecha_publicacion).slice(0, 10)} ${d.titulo}`).join('')).join('\n') || '- (ninguna)'}`
         : '',
     ].filter(Boolean).join('\n\n');
+    if (!tieneTexto && bytes.length > MAX_BYTES_EN_LINEA) archivoGemini = await subirAGemini(bytes, mime);
     const partes = tieneTexto
       ? [{ text: `${contexto}\n\nTexto del documento por páginas:\n\n${paginasTexto.map((t, i) => `--- Página ${i + 1} ---\n${t}`).join('\n\n')}\n\nDevuelve "paginas" vacío y completa el resto.` }]
-      : [{ inlineData: { mimeType: mime, data: bytes.toString('base64') } },
-         { text: `${contexto}\n\nTranscribe cada página y completa los datos.` }];
+      : [archivoGemini
+          ? { fileData: { fileUri: archivoGemini.uri, mimeType: archivoGemini.mimeType } }
+          : { inlineData: { mimeType: mime, data: bytes.toString('base64') } },
+         { text: `${contexto}\n\n${(paginasTexto?.length ?? 0) > MAX_PAGINAS_OCR
+           ? `El documento tiene ${paginasTexto.length} páginas: transcribe solo las páginas 1 a ${MAX_PAGINAS_OCR} y completa los datos con todo el documento.`
+           : 'Transcribe cada página y completa los datos.'}` }];
 
-    const r = await gemini.models.generateContent({
-      model: MODELO,
-      contents: [{ role: 'user', parts: partes }],
-      config: {
-        systemInstruction: INSTRUCCIONES + (conConvocatoria ? INSTRUCCIONES_CONVOCATORIA : ''),
-        responseMimeType: 'application/json',
-        responseSchema: esquema(conConvocatoria),
-        temperature: 0,
-        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-      },
-    });
-    const datos = JSON.parse(r.text);
+    // Un reintento si la respuesta llega vacía o con JSON roto
+    let datos;
+    for (let intento = 1; ; intento++) {
+      try {
+        const r = await gemini.models.generateContent({
+          model: MODELO,
+          contents: [{ role: 'user', parts: partes }],
+          config: {
+            systemInstruction: INSTRUCCIONES + (conConvocatoria ? INSTRUCCIONES_CONVOCATORIA : ''),
+            responseMimeType: 'application/json',
+            responseSchema: esquema(conConvocatoria),
+            temperature: 0,
+            thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+          },
+        });
+        if (!r.text) throw new Error(`La IA no devolvió datos (${r.candidates?.[0]?.finishReason ?? r.promptFeedback?.blockReason ?? '?'})`);
+        // Postgres no acepta el carácter nulo en text/jsonb
+        datos = leerJson(r.text?.replace(/\\u0000/g, ''));
+        break;
+      } catch (e) {
+        if (intento >= 2 || !(e instanceof SyntaxError || /no devolvió/.test(e.message))) throw e;
+      }
+    }
 
     const paginas = tieneTexto
-      ? paginasTexto.map((texto, i) => ({ pagina: i + 1, texto }))
+      ? paginasTexto.map((texto, i) => ({ pagina: i + 1, texto: texto.replace(/\u0000/g, '') }))
       : datos.paginas ?? [];
 
     // 3) Convocatoria (antes del cronograma, para enlazarlo)
@@ -248,5 +288,7 @@ export async function procesarDocumento(doc, { sugerirConvocatoria = false } = {
   } catch (e) {
     await supabase.from('documentos').update({ estado_ingesta: 'error' }).eq('id', doc.id);
     throw e;
+  } finally {
+    if (archivoGemini) await gemini.files.delete({ name: archivoGemini.name }).catch(() => {});
   }
 }
