@@ -109,9 +109,10 @@ export async function listarDocumentos(categoria, pagina = 1) {
 /**
  * Importa el acervo publicado desde `desde` (ISO), del más antiguo al más nuevo.
  * @param {{ desde: string, categorias?: number[], maxPaginas?: number, limite?: number,
- *           hastaMs?: number, ver?: boolean, log?: Function }} op  ver = solo lista lo que importaría
+ *           paginasOcr?: number, hastaMs?: number, ver?: boolean, log?: Function }} op
+ *   ver = solo lista lo que importaría; paginasOcr = páginas a transcribir de un escaneo largo (desde la PC)
  */
-export async function importarAcervo({ desde, categorias, maxPaginas = 30, limite = Infinity, hastaMs = Infinity, ver = false, log = () => {} }) {
+export async function importarAcervo({ desde, categorias, maxPaginas = 30, paginasOcr, limite = Infinity, hastaMs = Infinity, ver = false, log = () => {} }) {
   const docs = [];
   for (const cat of CATEGORIAS_ACERVO.filter((c) => !categorias || categorias.includes(c.id))) {
     let n = 0;
@@ -135,5 +136,5 @@ export async function importarAcervo({ desde, categorias, maxPaginas = 30, limit
     return { revisados: 0, nuevos: nuevos.length, publicados: 0, errores: [], pendientes: nuevos.length };
   }
   // La publicación es el propio PDF: no hay página de detalle
-  return procesarPublicaciones(nuevos, { archivosDe: async (d) => [{ origen: d.url }], limite, hastaMs, log });
+  return procesarPublicaciones(nuevos, { archivosDe: async (d) => [{ origen: d.url }], limite, hastaMs, maxPaginas: paginasOcr, log });
 }

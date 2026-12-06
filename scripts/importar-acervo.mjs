@@ -18,6 +18,7 @@ const r = await importarAcervo({
   limite: Number(cant) || Infinity,
   categorias: cat ? cat.split(',').map(Number) : undefined,
   ver: op.includes('--ver'),
+  paginasOcr: 48, // desde la PC no hay límite de 60 s: escaneos de hasta 48 páginas
   log: (m) => console.log(new Date().toLocaleTimeString('es-PE'), m),
 });
 console.log('\nResumen:', JSON.stringify({ ...r, errores: r.errores.length }, null, 0));

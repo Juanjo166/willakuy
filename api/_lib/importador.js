@@ -98,7 +98,7 @@ export async function yaImportadas(urls) {
  * @param pubs        publicaciones nuevas, de la más antigua a la más reciente
  * @param archivosDe  async (pub) => [{ origen, descarga?, nombre? }]
  */
-export async function procesarPublicaciones(pubs, { archivosDe, limite = Infinity, hastaMs = Infinity, log = () => {} }) {
+export async function procesarPublicaciones(pubs, { archivosDe, limite = Infinity, hastaMs = Infinity, maxPaginas, log = () => {} }) {
   const resultado = { revisados: 0, nuevos: 0, publicados: 0, errores: [], pendientes: 0 };
   for (const pub of pubs) {
     if (resultado.nuevos >= limite || Date.now() > hastaMs) { resultado.pendientes++; continue; }
@@ -113,7 +113,7 @@ export async function procesarPublicaciones(pubs, { archivosDe, limite = Infinit
         if (!doc) continue;
         resultado.nuevos++;
         try {
-          const r = await procesarDocumento(doc, { sugerirConvocatoria: true, acervo: pub.acervo, asunto: pub.asunto });
+          const r = await procesarDocumento(doc, { sugerirConvocatoria: true, acervo: pub.acervo, asunto: pub.asunto, maxPaginas });
           resultado.publicados++;
           if (r.alcance === 'personal') resultado.personales = (resultado.personales ?? 0) + 1;
           log(`✓ [${pub.entidad}] ${r.titulo ?? doc.titulo} [${r.origen}, ${r.paginas} pág.${r.alcance ? `, ${r.alcance}` : ''}, cronograma ${r.cronograma}, conv: ${r.sugerencia?.accion ?? '-'}${r.sugerencia?.titulo ? ` «${r.sugerencia.titulo}»` : ''}]`);

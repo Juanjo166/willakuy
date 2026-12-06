@@ -79,6 +79,11 @@ Reglas:
 - No incluyas nombres ni DNI de personas en "resumen".
 - En "cronograma" solo pon filas que estén en el documento.`;
 
+// Si Gemini se niega a copiar (RECITATION) o no transcribe: fichas fieles con todos los datos
+const PARAFRASEAR = 'No copies el texto literal. En "paginas", por cada página, escribe una ficha fiel con tus palabras ' +
+  'que conserve todos sus datos: número del documento, artículos, fechas, plazos, montos, requisitos, cargos, ' +
+  'instituciones y lugares. No incluyas nombres ni DNI de personas. Completa también el resto de los campos.';
+
 const INSTRUCCIONES_ACERVO = `
 Sobre "alcance" y "asunto" (acervo de resoluciones, directivas y oficios de la DREA):
 - alcance "personal": el acto resuelve la situación de una o pocas personas identificadas
@@ -192,8 +197,10 @@ async function resolverConvocatoria(doc, sugerencia, existentes, { soloExistente
  *   sugerirConvocatoria: si el doc no tiene convocatoria, la IA la elige o crea.
  *   acervo: resolución, directiva u oficio del acervo de la DREA. Conserva su tipo, solo se une a una
  *   convocatoria existente y, si trata de una persona, no se indexa su texto (solo número, fecha y enlace).
+ *   alcance: fija el alcance en vez de dejarlo a la IA (corrección manual).
+ *   maxPaginas: páginas a transcribir de un escaneo largo (más de 12 solo desde la PC, por el límite de 60 s).
  */
-export async function procesarDocumento(doc, { sugerirConvocatoria = false, acervo = false, asunto = '' } = {}) {
+export async function procesarDocumento(doc, { sugerirConvocatoria = false, acervo = false, asunto = '', alcance = null, maxPaginas = MAX_PAGINAS_OCR } = {}) {
   await supabase.from('documentos').update({ estado_ingesta: 'procesando' }).eq('id', doc.id);
   let archivoGemini = null;
   try {
@@ -244,6 +251,7 @@ export async function procesarDocumento(doc, { sugerirConvocatoria = false, acer
 
     // Un reintento si la respuesta llega vacía o con JSON roto
     let datos;
+    let parafraseado = false;
     for (let intento = 1; ; intento++) {
       try {
         const r = await generarConReintentos({
@@ -261,15 +269,55 @@ export async function procesarDocumento(doc, { sugerirConvocatoria = false, acer
         if (!r.text) throw new Error(`La IA no devolvió datos (${r.candidates?.[0]?.finishReason ?? r.promptFeedback?.blockReason ?? '?'})`);
         // Postgres no acepta el carácter nulo en text/jsonb
         datos = leerJson(r.text?.replace(/\\u0000/g, ''));
+        // Escaneo sin páginas transcritas: se reintenta con fichas por página
+        if (!tieneTexto && intento < 2 && !datos.paginas?.some((p) => p.texto?.trim())) {
+          partes[partes.length - 1] = { text: `${contexto}\n\n${PARAFRASEAR}` };
+          parafraseado = true;
+          continue;
+        }
         break;
       } catch (e) {
         if (intento >= 2 || !(e instanceof SyntaxError || /no devolvió/.test(e.message))) throw e;
-        // RECITATION: Gemini no copia textos que ya circulan en la web. Se piden solo los datos.
+        // RECITATION: Gemini no copia textos que ya circulan en la web. Se piden fichas con sus datos.
         if (/RECITATION/.test(e.message) && !tieneTexto) {
-          partes[partes.length - 1] = { text: `${contexto}\n\nNo transcribas el documento: devuelve "paginas" vacío y completa el resto con tus palabras.` };
+          partes[partes.length - 1] = { text: `${contexto}\n\n${PARAFRASEAR}` };
+          parafraseado = true;
         }
       }
     }
+
+    // Escaneos largos (solo desde la PC, sin el límite de 60 s): el resto de páginas por tandas
+    const totalPaginas = paginasTexto?.length ?? 0;
+    if (!tieneTexto && maxPaginas > MAX_PAGINAS_OCR && totalPaginas > MAX_PAGINAS_OCR) {
+      datos.paginas ??= [];
+      for (let a = MAX_PAGINAS_OCR + 1; a <= Math.min(totalPaginas, maxPaginas); a += MAX_PAGINAS_OCR) {
+        const b = Math.min(a + MAX_PAGINAS_OCR - 1, totalPaginas, maxPaginas);
+        const hechas = new Set(datos.paginas.map((p) => p.pagina));
+        if (hechas.has(b)) continue; // la IA ya transcribió esta tanda en la primera llamada
+        const pedido = (fichas) => generarConReintentos({
+          model: MODELO,
+          contents: [{ role: 'user', parts: [partes[0], { text: fichas
+            ? `Solo de las páginas ${a} a ${b}. ${PARAFRASEAR}`
+            : `Transcribe solo las páginas ${a} a ${b}.` }] }],
+          config: {
+            systemInstruction: INSTRUCCIONES,
+            responseMimeType: 'application/json',
+            responseSchema: { type: Type.OBJECT, properties: { paginas: esquema(false, false).properties.paginas }, required: ['paginas'] },
+            temperature: 0,
+            thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+          },
+        });
+        try {
+          let r = await pedido(parafraseado);
+          if (!r.text && !parafraseado) r = await pedido(true);
+          if (r.text) {
+            datos.paginas.push(...(leerJson(r.text.replace(/\\u0000/g, '')).paginas ?? [])
+              .filter((p) => p.pagina >= a && p.pagina <= b && !hechas.has(p.pagina)));
+          }
+        } catch { /* las primeras páginas ya bastan para publicar */ }
+      }
+    }
+    if (parafraseado) datos.texto_parafraseado = true; // fichas de la IA, no el texto literal
 
     // Los DNI se ocultan antes de entrar al índice (Ley N.° 29733)
     datos = enmascararTodo(datos);
@@ -278,6 +326,7 @@ export async function procesarDocumento(doc, { sugerirConvocatoria = false, acer
       : datos.paginas ?? []).map((p) => ({ ...p, texto: enmascararDni(p.texto) }));
 
     // Acervo: un acto sobre una persona no se indexa ni se guarda (queda el enlace a la DREA)
+    if (acervo && alcance) datos.alcance = alcance;
     const personal = acervo && datos.alcance === 'personal';
     if (personal) {
       paginas.length = 0;

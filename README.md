@@ -144,6 +144,13 @@ node scripts/importar-acervo.mjs 2025-01-01 0 --ver   # solo muestra qué import
 node scripts/importar-acervo.mjs 2025-01-01           # importa
 node scripts/importar-acervo.mjs 2024-01-01 0 --cat=3   # una categoría: 2 resoluciones, 3 directivas, 1 de interés
 ```
+Si Gemini se niega a copiar un escaneo (bloqueo *RECITATION*: el texto ya circula en la web), guarda por página
+una **ficha** con sus datos (fechas, artículos, requisitos...) en lugar del texto literal (`datos.texto_parafraseado`).
+Desde la PC, los escaneos largos se leen hasta la página 48 (en Vercel, solo las 12 primeras). Para corregir:
+```powershell
+node scripts/reprocesar-acervo.mjs --sin-texto          # los generales que quedaron sin texto
+node scripts/reprocesar-acervo.mjs ID --general         # uno que la IA tomó como "sobre una persona"
+```
 
 ## Importación automática (DREA y UGEL)
 Cada hora Supabase (pg_cron) llama a dos funciones, con el secreto `notificar_token` de Vault:
