@@ -14,7 +14,7 @@ class Demo {
   static final documentos = <Map<String, dynamic>>[
     {'id': 'd2', 'tipo': 'comunicado', 'entidad': 'DREA', 'convocatoria_id': _c1, 'titulo': 'Comunicado: reprogramación de cronograma D.L. 276 - 2026', 'numero': 'DEMO-2026-114', 'fecha_publicacion': '2026-12-04T16:51:00-05:00', 'reemplaza_id': 'd1', 'fuente_url': 'https://dreayacucho.gob.pe/avisos'},
     {'id': 'd3', 'tipo': 'resolucion', 'entidad': 'UGEL Huamanga', 'convocatoria_id': _c2, 'titulo': 'Bases de contrato docente 2027', 'numero': 'DEMO-2027-014', 'fecha_publicacion': '2026-12-01T09:00:00-05:00', 'fuente_url': 'https://dreayacucho.gob.pe/avisos'},
-    {'id': 'd1', 'tipo': 'cronograma', 'entidad': 'DREA', 'convocatoria_id': _c1, 'titulo': 'Cronograma del proceso D.L. 276 - 2026', 'numero': 'DEMO-2026-101', 'fecha_publicacion': '2026-11-20T10:00:00-05:00', 'fuente_url': 'https://dreayacucho.gob.pe/avisos'},
+    {'id': 'd1', 'tipo': 'cronograma', 'entidad': 'DREA', 'convocatoria_id': _c1, 'titulo': 'Cronograma del proceso D.L. 276 - 2026', 'numero': 'DEMO-2026-101', 'fecha_publicacion': '2026-11-20T10:00:00-05:00', 'fuente_url': 'https://dreayacucho.gob.pe/avisos', 'vigencia': 'modificado', 'vigencia_nota': 'Modificado por DEMO-2026-114'},
   ];
 
   static final cronograma = <Map<String, dynamic>>[

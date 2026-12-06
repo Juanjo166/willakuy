@@ -206,6 +206,14 @@ class TarjetaSuave extends StatelessWidget {
       );
 }
 
+/// Etiqueta de vigencia; null si el documento está vigente.
+String? etiquetaVigencia(String? v) => switch (v) {
+      'modificado' => 'Modificado',
+      'sin_efecto' => 'Sin efecto',
+      'derogado' => 'Derogado',
+      _ => null,
+    };
+
 /// Tarjeta de documento reutilizable (ficha y pantalla Documentos).
 class TarjetaDocumento extends StatelessWidget {
   const TarjetaDocumento(this.d, {this.extracto, super.key});
@@ -240,9 +248,19 @@ class TarjetaDocumento extends StatelessWidget {
                   child: const Text('Actualiza un documento anterior',
                       style: TextStyle(color: Tema.suave, fontSize: 11, fontWeight: FontWeight.w600)),
                 ),
+              if (etiquetaVigencia(d['vigencia']) case final v?)
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(color: Tema.primario.withValues(alpha: .12), borderRadius: BorderRadius.circular(8)),
+                  child: Text(v, style: const TextStyle(color: Tema.primario, fontSize: 11, fontWeight: FontWeight.w700)),
+                ),
             ]),
             const SizedBox(height: 8),
             Text(d['titulo'], style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15, height: 1.3)),
+            if (d['vigencia_nota'] != null && d['vigencia'] != 'vigente') ...[
+              const SizedBox(height: 4),
+              Text(d['vigencia_nota'], style: const TextStyle(color: Tema.primario, fontSize: 12.5, height: 1.3)),
+            ],
             const SizedBox(height: 4),
             Text(
               [?numeroAparte(d), if (d['entidad'] != null) d['entidad'], fecha(d['fecha_publicacion'])]

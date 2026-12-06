@@ -479,22 +479,25 @@ class _ValorarEstado extends State<_Valorar> {
 
   @override
   Widget build(BuildContext context) {
-    final v = widget.r['valoracion'];
-    Widget boton(int valor, IconData icono, IconData lleno, String ayuda) => IconButton(
-          tooltip: ayuda,
-          visualDensity: VisualDensity.compact,
-          iconSize: 18,
-          onPressed: v == null ? () => _votar(valor) : null,
-          icon: Icon(v == valor ? lleno : icono, color: v == valor ? Tema.primario : Tema.suave),
-        );
+    final v = widget.r['valoracion'] as int?;
+    const ayudas = ['No me sirvió', 'Me sirvió poco', 'Regular', 'Me sirvió', 'Me sirvió mucho'];
     return Padding(
       padding: const EdgeInsets.only(top: 8),
-      child: Row(children: [
-        Text(v == null ? '¿Te sirvió esta respuesta?' : 'Gracias por tu opinión',
+      child: Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
+        Text(v == null ? '¿Qué tan útil fue esta respuesta?' : 'Gracias por tu opinión',
             style: const TextStyle(color: Tema.suave, fontSize: 12.5)),
         const SizedBox(width: 4),
-        boton(1, Icons.thumb_up_alt_outlined, Icons.thumb_up_alt_rounded, 'Me sirvió'),
-        boton(-1, Icons.thumb_down_alt_outlined, Icons.thumb_down_alt_rounded, 'No me sirvió'),
+        for (var i = 1; i <= 5; i++)
+          IconButton(
+            tooltip: ayudas[i - 1],
+            visualDensity: VisualDensity.compact,
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+            iconSize: 20,
+            onPressed: v == null ? () => _votar(i) : null,
+            icon: Icon(v != null && i <= v ? Icons.star_rounded : Icons.star_outline_rounded,
+                color: v != null && i <= v ? Tema.acento : Tema.suave),
+          ),
       ]),
     );
   }

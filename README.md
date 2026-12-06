@@ -119,8 +119,9 @@ node scripts/cargar-norma.mjs ruta\norma.pdf https://url-oficial.pdf "Título" "
 - **DNI ocultos:** todo número suelto de 8 dígitos se guarda como `********` en el índice y nunca sale en una
   respuesta (`api/_lib/privacidad.js`). Para datos cargados antes: `node scripts/enmascarar-dni.mjs`.
   Los PDF originales no se modifican: no cargar expedientes de personal ni datos sensibles.
-- **Registro de consultas** (migración 007): cada pregunta guarda estado, fuentes, tiempo y la valoración 👍/👎,
-  sin identificar a la persona (hash). Se ve en **Panel de administración > Asistente**.
+- **Registro de consultas** (migración 007): cada pregunta guarda estado, fuentes, tiempo y la valoración de
+  1 a 5 estrellas (migración 008; indicador 9 del plan), sin identificar a la persona (hash).
+  Se ve en **Panel de administración > Asistente**, con el promedio de utilidad (meta 4 de 5).
 - **Modo solo búsqueda documental:** interruptor en el mismo panel (o `MODO_BUSQUEDA=1` en Vercel). El asistente
   deja de usar IA y solo lista documentos. Si la IA falla, la respuesta cae sola a este modo.
 - **Evaluación (plan, 9.2):** arma el conjunto aprobado como `evaluacion/preguntas.csv` (ver `preguntas-ejemplo.csv`) y:
@@ -152,6 +153,18 @@ Desde la PC, los escaneos largos se leen hasta la página 48 (en Vercel, solo la
 ```powershell
 node scripts/reprocesar-acervo.mjs --sin-texto          # los generales que quedaron sin texto
 node scripts/reprocesar-acervo.mjs ID --general         # uno que la IA tomó como "sobre una persona"
+```
+
+### Vigencia y número de documento (migración 008)
+Cada documento tiene **vigencia**: vigente, modificado, sin efecto o derogado. Al procesar uno nuevo, la IA lista
+qué documentos anteriores **modifica, deja sin efecto o deroga** en su parte resolutiva; se buscan por número
+(misma entidad) y se marcan con la nota "Modificado por ...". La app lo muestra en la tarjeta del documento y el
+asistente avisa si cita uno que ya no está vigente. El admin puede corregirlo en **Editar documento**.
+La IA también separa el número propio del documento de los que cita; si no tiene, queda marcado "sin número".
+Para los documentos cargados antes (usa solo el texto guardado, una llamada corta por documento):
+```powershell
+node scripts/completar-metadatos.mjs --ver --max=20   # prueba sin guardar
+node scripts/completar-metadatos.mjs                  # completa los que faltan
 ```
 
 ## Importación automática (DREA y UGEL)

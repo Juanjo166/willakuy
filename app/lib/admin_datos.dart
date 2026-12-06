@@ -105,6 +105,7 @@ class AdminDatos {
     String? entidad,
     DateTime? fecha,
     String? fuenteUrl,
+    (String, String)? vigencia, // solo si el admin la cambió: (estado, nota)
   }) async {
     final cambios = {
       'titulo': titulo,
@@ -114,6 +115,11 @@ class AdminDatos {
       if (entidad != null && entidad.isNotEmpty) 'entidad': entidad,
       if (fecha != null) 'fecha_publicacion': fecha.toIso8601String(),
       'fuente_url': (fuenteUrl?.isEmpty ?? true) ? null : fuenteUrl,
+      if (vigencia case (final estado, final nota)) ...{
+        'vigencia': estado,
+        'vigencia_nota': estado == 'vigente' || nota.isEmpty ? null : nota,
+        if (estado == 'vigente') 'vigencia_por': null,
+      },
     };
     if (Config.demo) {
       Demo.documentos.firstWhere((d) => d['id'] == documentoId).addAll(cambios);
@@ -160,7 +166,7 @@ class AdminDatos {
   static Future<Map<String, dynamic>> resumenConsultas({int dias = 30}) async {
     if (Config.demo) {
       return {'total': 42, 'usuarios': 9, 'respondidas': 30, 'sin_evidencia': 6, 'conversacion': 5, 'busqueda': 0,
-        'errores': 1, 'utiles': 12, 'no_utiles': 2, 'ms_p50': 3400, 'ms_p95': 5600};
+        'errores': 1, 'valoraciones': 14, 'valoracion_promedio': 4.3, 'ms_p50': 3400, 'ms_p95': 5600};
     }
     final r = await _db.rpc('resumen_consultas', params: {'dias': dias});
     final filas = List<Map<String, dynamic>>.from(r as List);
@@ -174,11 +180,11 @@ class AdminDatos {
         {'creado_en': DateTime.now().toIso8601String(), 'pregunta': '¿Cuándo es el examen de ascenso?',
           'estado': 'sin_evidencia', 'valoracion': null, 'ms': 3100},
         {'creado_en': DateTime.now().toIso8601String(), 'pregunta': '¿Qué piden para el contrato docente?',
-          'estado': 'respondida', 'valoracion': -1, 'ms': 4200},
+          'estado': 'respondida', 'valoracion': 2, 'ms': 4200},
       ];
     }
     var q = _db.from('consultas').select('creado_en, pregunta, estado, valoracion, ms, modo');
-    if (pendientes) q = q.or('estado.eq.sin_evidencia,valoracion.eq.-1,estado.eq.error');
+    if (pendientes) q = q.or('estado.eq.sin_evidencia,valoracion.lte.2,estado.eq.error');
     return await q.order('creado_en', ascending: false).limit(50);
   }
 

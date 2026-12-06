@@ -6,6 +6,7 @@
 // Lo usan /api/ingestar (subida manual del admin) y el importador de la DREA.
 import { extractText, getDocumentProxy } from 'unpdf';
 import { enmascararDni, enmascararTodo } from './privacidad.js';
+import { ESQUEMA_AFECTA, aplicarVigencia } from './vigencia.js';
 import { Type, ThinkingLevel } from '@google/genai';
 import { supabase, gemini, MODELO, generarConReintentos } from './clientes.js';
 
@@ -29,7 +30,11 @@ function esquema(conConvocatoria, acervo) {
       },
     },
     tipo: { type: Type.STRING, enum: ['comunicado', 'resolucion', 'cronograma', 'resultados', 'fe_erratas', 'otro'] },
-    numero: { type: Type.STRING, description: 'Número oficial del documento, si aparece.' },
+    numero: {
+      type: Type.STRING,
+      description: 'Número oficial de ESTE documento (en su encabezado), no el de los documentos que cita. Vacío si no tiene.',
+    },
+    afecta: ESQUEMA_AFECTA,
     resumen: { type: Type.STRING, description: 'Resumen de 1 o 2 oraciones.' },
     cronograma: {
       type: Type.ARRAY,
@@ -384,10 +389,14 @@ export async function procesarDocumento(doc, { sugerirConvocatoria = false, acer
       cambios.datos = { alcance: 'personal', asunto: datos.asunto, numero: datos.numero ?? null };
       cambios.archivo_path = null; // se abre el original en la web de la DREA
     }
+    if (!cambios.numero) cambios.datos = { ...cambios.datos, sin_numero: true }; // revisado: no trae número propio
     await supabase.from('documentos').update(cambios).eq('id', doc.id);
     if (personal) await supabase.storage.from('documentos').remove([doc.archivo_path]);
 
-    return { ok: true, origen, paginas: paginas.length, cronograma: datos.cronograma?.length ?? 0, convocatoria_id: convocatoriaId, sugerencia: datos.convocatoria, alcance: datos.alcance, titulo: cambios.titulo };
+    // Vigencia: marca los documentos anteriores que este modifica, deja sin efecto o deroga
+    const vigencia = await aplicarVigencia({ ...doc, ...cambios }, datos.afecta).catch(() => []);
+
+    return { ok: true, origen, paginas: paginas.length, cronograma: datos.cronograma?.length ?? 0, convocatoria_id: convocatoriaId, sugerencia: datos.convocatoria, alcance: datos.alcance, titulo: cambios.titulo, vigencia };
   } catch (e) {
     await supabase.from('documentos').update({ estado_ingesta: 'error' }).eq('id', doc.id);
     throw e;

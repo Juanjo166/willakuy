@@ -158,13 +158,13 @@ class Datos {
     return cuerpo;
   }
 
-  /// 👍 (1) / 👎 (-1) de una respuesta del asistente.
+  /// Valoración de 1 a 5 estrellas de una respuesta del asistente (indicador 9 del plan).
   static Future<void> valorar(int consultaId, int valor) async {
     if (Config.demo) return;
     await http.post(
       Uri.parse('${Config.apiBase}/api/valorar'),
       headers: {'Content-Type': 'application/json'},
-      body: jsonEncode({'consulta_id': consultaId, 'valor': valor}),
+      body: jsonEncode({'consulta_id': consultaId, 'valor': valor, 'escala': 5}),
     );
   }
 }

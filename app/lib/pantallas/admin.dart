@@ -409,7 +409,17 @@ const _tiposDoc = [
   ('cronograma', 'Cronograma'),
   ('resultados', 'Resultados'),
   ('fe_erratas', 'Fe de erratas'),
+  ('directiva', 'Directiva'),
+  ('oficio', 'Oficio'),
+  ('normativa', 'Norma'),
   ('otro', 'Otro'),
+];
+
+const _vigencias = [
+  ('vigente', 'Vigente'),
+  ('modificado', 'Modificado'),
+  ('sin_efecto', 'Sin efecto'),
+  ('derogado', 'Derogado'),
 ];
 
 class _DialogoSubir extends StatefulWidget {
@@ -428,6 +438,8 @@ class _DialogoSubirEstado extends State<_DialogoSubir> {
   final _numero = TextEditingController();
   final _fuente = TextEditingController();
   String _tipo = 'comunicado';
+  String _vigencia = 'vigente';
+  final _nota = TextEditingController();
   String? _conv;
   DateTime _fecha = DateTime.now();
   String? _archivo;
@@ -446,6 +458,8 @@ class _DialogoSubirEstado extends State<_DialogoSubir> {
     _numero.text = d['numero'] ?? '';
     _fuente.text = d['fuente_url'] ?? '';
     if (_tiposDoc.any((t) => t.$1 == d['tipo'])) _tipo = d['tipo'];
+    if (_vigencias.any((t) => t.$1 == d['vigencia'])) _vigencia = d['vigencia'];
+    _nota.text = d['vigencia_nota'] ?? '';
     if (widget.convocatorias.any((c) => c['id'] == d['convocatoria_id'])) _conv = d['convocatoria_id'];
     _fecha = DateTime.tryParse('${d['fecha_publicacion']}')?.toLocal() ?? _fecha;
   }
@@ -513,6 +527,10 @@ class _DialogoSubirEstado extends State<_DialogoSubir> {
         entidad: widget.convocatorias.firstWhere((c) => c['id'] == _conv, orElse: () => {})['entidad'],
         fecha: _fecha,
         fuenteUrl: _fuente.text.trim(),
+        vigencia: _vigencia != (widget.documento!['vigencia'] ?? 'vigente') ||
+                _nota.text.trim() != (widget.documento!['vigencia_nota'] ?? '')
+            ? (_vigencia, _nota.text.trim())
+            : null,
       );
       if (mounted) Navigator.pop(context, _conv ?? 'sin_convocatoria');
     } catch (e) {
@@ -632,6 +650,27 @@ class _DialogoSubirEstado extends State<_DialogoSubir> {
                     ),
                   ],
                 ),
+                if (_editando) ...[
+                  const SizedBox(height: 18),
+                  Row(children: [
+                    Expanded(
+                      child: DropdownButtonFormField<String>(
+                        initialValue: _vigencia,
+                        decoration: const InputDecoration(labelText: 'Vigencia'),
+                        items: [for (final (v, t) in _vigencias) DropdownMenuItem(value: v, child: Text(t))],
+                        onChanged: (v) => setState(() => _vigencia = v!),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: TextFormField(
+                        controller: _nota,
+                        enabled: _vigencia != 'vigente',
+                        decoration: const InputDecoration(labelText: 'Por qué documento (opcional)'),
+                      ),
+                    ),
+                  ]),
+                ],
                 const SizedBox(height: 18),
                 InkWell(
                   borderRadius: BorderRadius.circular(30),
@@ -840,7 +879,11 @@ class _PanelAsistenteEstado extends State<_PanelAsistente> {
             _Cifra(icono: Icons.forum_rounded, color: Tema.primario, valor: '${r['total'] ?? 0}', texto: 'Consultas (30 días)'),
             _Cifra(icono: Icons.people_alt_rounded, color: Tema.violeta, valor: '${r['usuarios'] ?? 0}', texto: 'Usuarios distintos'),
             _Cifra(icono: Icons.search_off_rounded, color: Tema.acento, valor: '${r['sin_evidencia'] ?? 0}', texto: 'Sin respuesta'),
-            _Cifra(icono: Icons.thumb_up_alt_rounded, color: Tema.exito, valor: '${r['utiles'] ?? 0} / ${r['no_utiles'] ?? 0}', texto: 'Útiles / no útiles'),
+            _Cifra(
+                icono: Icons.star_rounded,
+                color: Tema.exito,
+                valor: r['valoracion_promedio'] == null ? '—' : '${r['valoracion_promedio']} / 5',
+                texto: 'Utilidad (${r['valoraciones'] ?? 0} votos, meta 4)'),
             _Cifra(icono: Icons.timer_rounded, color: Tema.celeste, valor: seg(r['ms_p95']), texto: 'Tiempo p95 (meta 6 s)'),
           ]);
         },
@@ -875,21 +918,22 @@ class _PanelAsistenteEstado extends State<_PanelAsistente> {
                   padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                   child: Row(children: [
                     Icon(
-                      c['valoracion'] == -1
-                          ? Icons.thumb_down_alt_rounded
+                      (c['valoracion'] ?? 5) <= 2
+                          ? Icons.star_half_rounded
                           : c['estado'] == 'sin_evidencia'
                               ? Icons.search_off_rounded
                               : c['estado'] == 'error'
                                   ? Icons.error_outline_rounded
                                   : Icons.chat_bubble_outline_rounded,
                       size: 18,
-                      color: c['valoracion'] == -1 || c['estado'] == 'error' ? Tema.primario : Tema.acento,
+                      color: (c['valoracion'] ?? 5) <= 2 || c['estado'] == 'error' ? Tema.primario : Tema.acento,
                     ),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                         Text('${c['pregunta']}', style: const TextStyle(fontWeight: FontWeight.w600)),
-                        Text('${fecha(c['creado_en'])} · ${c['estado']} · ${seg(c['ms'])}',
+                        Text('${fecha(c['creado_en'])} · ${c['estado']} · ${seg(c['ms'])}'
+                            '${c['valoracion'] != null ? ' · ${c['valoracion']}★' : ''}',
                             style: const TextStyle(color: Tema.suave, fontSize: 12)),
                       ]),
                     ),
