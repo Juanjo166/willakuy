@@ -27,13 +27,25 @@ class Sesion {
   static bool get activa => usuario.value != null;
   static bool get esAdmin => usuario.value?.esAdmin ?? false;
 
+  /// true cuando se abrió la app desde el enlace "recuperar contraseña":
+  /// hay que pedir la nueva contraseña antes de seguir.
+  static final recuperando = ValueNotifier<bool>(false);
+
+  /// Cambia cualquiera de los dos avisos al router.
+  static final cambios = Listenable.merge([usuario, recuperando]);
+
   /// Al abrir la app: recupera la sesión guardada, si existe.
   static Future<void> iniciar() async {
+    // El enlace del correo vuelve con ?recuperar=1 (ver recuperarClave).
+    recuperando.value = Uri.base.queryParameters['recuperar'] == '1';
     if (Config.demo) return;
     if (_db.auth.currentUser != null) await _cargarPerfil();
     _db.auth.onAuthStateChange.listen((e) async {
       if (e.event == AuthChangeEvent.signedOut) {
         usuario.value = null;
+      } else if (e.event == AuthChangeEvent.passwordRecovery) {
+        recuperando.value = true;
+        await _cargarPerfil();
       } else if (e.event == AuthChangeEvent.userUpdated) {
         await _cargarPerfil();
       }
@@ -99,6 +111,31 @@ class Sesion {
     await _cargarPerfil();
   }
 
+  /// Envía al correo un enlace para crear una nueva contraseña.
+  /// El enlace abre la web (también desde Android) en /nueva-clave.
+  static Future<void> recuperarClave(String email) async {
+    if (Config.demo) {
+      await Future.delayed(const Duration(milliseconds: 700));
+      return;
+    }
+    final web = kIsWeb ? Uri.base.origin : 'https://willakuy.lat';
+    await _db.auth.resetPasswordForEmail(email.trim(), redirectTo: '$web/?recuperar=1');
+  }
+
+  /// ¿El enlace de recuperación sigue vigente? (si venció, no hay sesión).
+  static bool get enlaceValido => Config.demo || _db.auth.currentUser != null;
+
+  /// Guarda la nueva contraseña después de abrir el enlace del correo.
+  static Future<void> cambiarClave(String nueva) async {
+    if (!Config.demo) {
+      await _db.auth.updateUser(UserAttributes(password: nueva));
+      await _cargarPerfil();
+    } else {
+      usuario.value ??= const Usuario(id: 'demo', email: 'demo@demo.pe', nombre: 'demo');
+    }
+    recuperando.value = false;
+  }
+
   static Future<void> salir() async {
     if (!Config.demo) await _db.auth.signOut();
     usuario.value = null;
@@ -114,6 +151,10 @@ String mensajeError(Object e) {
   if (t.contains('already registered') || t.contains('already been registered')) return 'Ese correo ya tiene una cuenta.';
   if (t.contains('Password should be')) return 'La contraseña debe tener al menos 6 caracteres.';
   if (t.contains('Email not confirmed')) return 'Confirma tu correo antes de iniciar sesión.';
+  if (t.contains('For security purposes') || t.contains('rate limit')) {
+    return 'Ya enviamos un correo hace poco. Espera un minuto y vuelve a intentarlo.';
+  }
+  if (t.contains('should be different')) return 'La nueva contraseña debe ser distinta de la anterior.';
   if (t.contains('Anonymous sign-ins are disabled')) return 'El acceso como invitado está desactivado en Supabase.';
   return 'No se pudo completar: $t';
 }
