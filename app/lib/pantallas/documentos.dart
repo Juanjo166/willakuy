@@ -5,7 +5,10 @@ import '../tema.dart';
 import '../widgets.dart';
 
 class DocumentosPantalla extends StatefulWidget {
-  const DocumentosPantalla({super.key});
+  const DocumentosPantalla({this.q, super.key});
+
+  /// Búsqueda inicial, p. ej. desde el asistente: /documentos?q=cese
+  final String? q;
   @override
   State<DocumentosPantalla> createState() => _Estado();
 }
@@ -24,10 +27,37 @@ class _Estado extends State<DocumentosPantalla> {
     ('fe_erratas', 'Fe de erratas'),
   ];
 
+  final _campo = TextEditingController();
+
   void _buscar(String q) => setState(() {
         _q = q.trim();
         _futuro = _q.isEmpty ? Datos.documentosRecientes() : Datos.buscar(_q);
       });
+
+  void _desdeRuta() {
+    final q = widget.q?.trim() ?? '';
+    if (q.isEmpty) return;
+    _campo.text = q;
+    _buscar(q);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _desdeRuta();
+  }
+
+  @override
+  void didUpdateWidget(DocumentosPantalla antes) {
+    super.didUpdateWidget(antes);
+    if (widget.q != antes.q) _desdeRuta();
+  }
+
+  @override
+  void dispose() {
+    _campo.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -38,7 +68,7 @@ class _Estado extends State<DocumentosPantalla> {
           CabeceraGradiente(
             titulo: 'Documentos oficiales',
             subtitulo: 'Resoluciones, comunicados y cronogramas con su fuente',
-            abajo: BuscadorBlanco(hint: 'Buscar por texto o número', onSubmitted: _buscar),
+            abajo: BuscadorBlanco(hint: 'Buscar por texto o número', controller: _campo, onSubmitted: _buscar),
           ),
           Contenido(
             child: Padding(

@@ -9,7 +9,8 @@ import { supabase, gemini, MODELO, soloPost } from './_lib/clientes.js';
 const STOPWORDS = new Set(('a al algo como con cual cuales cuando cuándo de del donde dónde el en es esta este ' +
   'hay la las lo los me mi para pero por que qué quien se sera será son su sus un una y ya o u ' +
   'cual cuál cuanto cuánto debo puedo tengo hasta desde sobre hola buenas buenos dias días tardes noches ' +
-  'gracias porfavor favor quiero saber dime ayuda ayudame ayúdame puedes podrias podrías').split(' '));
+  'gracias porfavor favor quiero saber dime ayuda ayudame ayúdame puedes podrias podrías ' +
+  'cuáles cómo qué quién quiénes cuándo hacer hace tiene tienen piden necesito necesita').split(' '));
 
 // "¿Cuándo es la entrevista?" -> "entrevista" (palabras clave unidas con OR)
 function consulta(texto) {
@@ -18,6 +19,83 @@ function consulta(texto) {
     .split(/\s+/)
     .filter((p) => p.length > 2 && !STOPWORDS.has(p));
   return [...new Set(palabras)].slice(0, 12).join(' or ');
+}
+
+const limpiar = (t) => String(t ?? '').replace(/["'()|&!:<>*\-]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
+const palabrasDe = (texto) => consulta(texto).split(' or ').filter(Boolean);
+
+// Antes de buscar, la IA separa el tema de las palabras genéricas y propone sinónimos:
+// "¿requisitos para el cese de docente?" -> tema [cese], extra [requisitos, docente],
+// sinónimos [término de contrato, retiro del servicio, resolución de cese]
+const ESQUEMA_BUSQUEDA = {
+  type: Type.OBJECT,
+  properties: {
+    tema: { type: Type.ARRAY, items: { type: Type.STRING },
+      description: '1 a 3 palabras SUELTAS que distinguen el tema (p. ej. "cese", "destaque"), no genéricas.' },
+    extra: { type: Type.ARRAY, items: { type: Type.STRING },
+      description: 'Otras palabras útiles pero comunes (docente, requisitos, convocatoria, UGEL...).' },
+    sinonimos: { type: Type.ARRAY, items: { type: Type.STRING },
+      description: 'Hasta 5 sinónimos o términos oficiales del tema, como aparecerían en un documento.' },
+  },
+  required: ['tema', 'extra', 'sinonimos'],
+};
+
+async function terminosDeBusqueda(pregunta, anterior) {
+  const base = { tema: palabrasDe(pregunta), extra: [], sinonimos: [] };
+  if (/^\s*(hola|buen[oa]s|gracias|ok|chau|adi[oó]s)\b/i.test(pregunta) && pregunta.length < 40) return base;
+  try {
+    const r = await gemini.models.generateContent({
+      model: MODELO,
+      contents: [{ role: 'user', parts: [{ text:
+        'Pregunta de un docente de Ayacucho (Perú) sobre documentos de la DREA/UGEL/MINEDU.\n' +
+        (anterior ? `Pregunta anterior (por si esta es un seguimiento): ${anterior}\n` : '') +
+        `Pregunta: ${pregunta}\n\nDevuelve los términos para buscar en los documentos oficiales.` }] }],
+      config: {
+        responseMimeType: 'application/json',
+        responseSchema: ESQUEMA_BUSQUEDA,
+        temperature: 0,
+        thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL },
+        abortSignal: AbortSignal.timeout(5000),
+      },
+    });
+    const o = JSON.parse(r.text);
+    const lista = (a, n) => [...new Set((a ?? []).map(limpiar).filter((t) => t.length > 2))].slice(0, n);
+    const tema = lista(o.tema, 3);
+    if (!tema.length) return base;
+    return { tema, extra: lista(o.extra, 3), sinonimos: lista(o.sinonimos, 5) };
+  } catch {
+    return base; // si la IA tarda o falla, se busca con las palabras de la pregunta
+  }
+}
+
+const frase = (t) => (t.includes(' ') ? `"${t}"` : t);
+
+// Busca de lo más preciso a lo más amplio y junta sin repetir:
+// 1) todas las palabras, 2) cada palabra del tema con las extra, 3) el tema o sus sinónimos, 4) cualquiera.
+// Máximo 2 fragmentos por documento, para que no lo llene uno solo.
+async function buscar({ tema, extra, sinonimos }, limite = 8) {
+  // Las frases de varias palabras casi nunca aparecen tal cual: también se busca cada palabra del tema.
+  tema = [...new Set([...tema, ...tema.flatMap(palabrasDe)])];
+  const consultas = [
+    [...tema, ...extra].map(frase).join(' '),
+    ...tema.slice(0, 3).map((t) => [t, ...extra].map(frase).join(' ')), // cada tema con todo lo demás
+    [...tema, ...sinonimos].map(frase).join(' or '),
+    [...tema, ...extra, ...sinonimos].map(frase).join(' or '),
+  ].filter((q, i, a) => q && a.indexOf(q) === i);
+  const resultados = await Promise.all(consultas.map((q) => supabase.rpc('buscar_fragmentos', { q, limite: 20 })));
+  const error = resultados.find((r) => r.error)?.error;
+  if (error) throw error;
+  const vistos = new Set(), porDoc = new Map(), salida = [];
+  for (const r of resultados) {
+    for (const x of r.data ?? []) {
+      if (vistos.has(x.fragmento_id) || (porDoc.get(x.documento_id) ?? 0) >= 2) continue;
+      vistos.add(x.fragmento_id);
+      porDoc.set(x.documento_id, (porDoc.get(x.documento_id) ?? 0) + 1);
+      salida.push(x);
+      if (salida.length >= limite) return salida;
+    }
+  }
+  return salida;
 }
 
 const ESQUEMA = {
@@ -62,7 +140,10 @@ Qué haces:
 - Temas ajenos a convocatorias de educación: responde en una línea con cortesía y vuelve a lo que puedes ayudar.
 - Cita solo con marcas [F#] o [D#]; nunca escribas [CATÁLOGO] ni otras marcas.
 - Usa el HISTORIAL para entender preguntas de seguimiento ("¿y la entrevista?").
-- "sugerencias": hasta 3 preguntas útiles y cortas sobre convocatorias o documentos que SÍ están en el catálogo.`;
+- Si las FUENTES traen algo relacionado aunque no sea exactamente lo que pidió (p. ej. un comunicado que
+  menciona el tema), cuéntalo y cítalo antes de decir que falta el dato.
+- "sugerencias": hasta 3 preguntas cortas, relacionadas con lo que preguntó, que SÍ se puedan responder con las
+  FUENTES o el CATÁLOGO. Si no hay nada del mismo tema, sugiere lo más cercano; nunca preguntas al azar.`;
 
 const hoy = () => new Date().toLocaleDateString('es-PE', { timeZone: 'America/Lima', dateStyle: 'full' });
 const f = (d) => (d ? String(d).slice(0, 10) : 's/f');
@@ -93,17 +174,15 @@ export default async function handler(req, res) {
     .map((m) => ({ rol: m?.rol === 'asistente' ? 'asistente' : 'usuario', texto: String(m?.texto ?? '').slice(0, 600) }))
     .filter((m) => m.texto);
 
-  // Busca con la pregunta y, si es un seguimiento corto, también con la anterior del usuario.
+  // La pregunta anterior del usuario ayuda con los seguimientos cortos ("¿y la entrevista?").
   const anterior = [...historial].reverse().find((m) => m.rol === 'usuario')?.texto ?? '';
-  let q = consulta(pregunta);
-  if (anterior && q.split(' or ').length < 3) q = consulta(`${pregunta} ${anterior}`);
-
-  const [busqueda, cat] = await Promise.all([
-    q ? supabase.rpc('buscar_fragmentos', { q, limite: 6 }) : Promise.resolve({ data: [] }),
-    catalogo(),
-  ]);
-  if (busqueda.error) return res.status(500).json({ error: busqueda.error.message });
-  const frags = busqueda.data ?? [];
+  const [terminos, cat] = await Promise.all([terminosDeBusqueda(pregunta, anterior), catalogo()]);
+  let frags;
+  try {
+    frags = terminos.tema.length ? await buscar(terminos) : [];
+  } catch (e) {
+    return res.status(500).json({ error: String(e?.message ?? e) });
+  }
 
   const fuentes = [
     ...frags.map((x, i) => ({
@@ -152,6 +231,8 @@ export default async function handler(req, res) {
       citas: out.citas ?? [],
       sugerencias: (out.sugerencias ?? []).slice(0, 3),
       fuentes: usadas,
+      // Palabras clave, para "Buscar en Documentos" cuando no hay respuesta
+      busqueda: terminos.tema.join(' '),
     });
   } catch (e) {
     return res.status(502).json({ error: 'El servicio de IA no respondió', detalle: String(e?.message ?? e) });

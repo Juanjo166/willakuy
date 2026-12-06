@@ -81,7 +81,12 @@ class Datos {
   static Future<List<Map<String, dynamic>>> buscar(String q) async {
     if (Config.demo) return _demo(Demo.buscar(q));
     final r = await _db.rpc('buscar_fragmentos', params: {'q': q, 'limite': 20});
-    return List<Map<String, dynamic>>.from(r as List);
+    final lista = List<Map<String, dynamic>>.from(r as List);
+    // Sin resultados con todas las palabras: se intenta con cualquiera de ellas.
+    final palabras = q.split(RegExp(r'\s+')).where((p) => p.length > 2).toList();
+    if (lista.isNotEmpty || palabras.length < 2) return lista;
+    final r2 = await _db.rpc('buscar_fragmentos', params: {'q': palabras.join(' or '), 'limite': 20});
+    return List<Map<String, dynamic>>.from(r2 as List);
   }
 
   // ---- Seguimientos y avisos ----

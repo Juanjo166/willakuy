@@ -150,11 +150,13 @@ class CabeceraGradiente extends StatelessWidget {
 
 /// Buscador blanco para usar dentro de la cabecera.
 class BuscadorBlanco extends StatelessWidget {
-  const BuscadorBlanco({required this.hint, required this.onSubmitted, super.key});
+  const BuscadorBlanco({required this.hint, required this.onSubmitted, this.controller, super.key});
   final String hint;
   final ValueChanged<String> onSubmitted;
+  final TextEditingController? controller;
   @override
   Widget build(BuildContext context) => TextField(
+        controller: controller,
         decoration: InputDecoration(
           prefixIcon: const Icon(Icons.search_rounded),
           hintText: hint,

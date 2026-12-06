@@ -78,7 +78,8 @@ final _router = GoRouter(
           ),
         ]),
         StatefulShellBranch(routes: [GoRoute(path: '/asistente', builder: (_, _) => const PreguntarPantalla())]),
-        StatefulShellBranch(routes: [GoRoute(path: '/documentos', builder: (_, _) => const DocumentosPantalla())]),
+        StatefulShellBranch(routes: [GoRoute(
+            path: '/documentos', builder: (_, s) => DocumentosPantalla(q: s.uri.queryParameters['q']))]),
         StatefulShellBranch(routes: [GoRoute(path: '/avisos', builder: (_, _) => const AvisosPantalla())]),
         StatefulShellBranch(routes: [
           GoRoute(

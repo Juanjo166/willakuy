@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 
 import '../datos.dart';
 import '../tema.dart';
@@ -296,6 +297,19 @@ class _Burbuja extends StatelessWidget {
                     ]),
                   ),
                 SelectableText(r?['respuesta'] ?? '', style: const TextStyle(fontSize: 15, height: 1.55)),
+                if (sinEvidencia && (r?['busqueda'] ?? '').toString().trim().isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                        side: const BorderSide(color: Tema.borde)),
+                    icon: const Icon(Icons.manage_search_rounded, size: 18),
+                    label: const Text('Buscar en Documentos'),
+                    onPressed: () => context.go(Uri(
+                        path: '/documentos',
+                        queryParameters: {'q': r!['busqueda'].toString().trim()}).toString()),
+                  ),
+                ],
               ],
               if (fuentes.isNotEmpty) ...[
                 const SizedBox(height: 14),

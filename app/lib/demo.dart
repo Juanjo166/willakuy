@@ -68,6 +68,7 @@ class Demo {
       'respuesta': 'Aún no tengo un documento oficial con ese dato. Puedo contarte sobre el Contrato docente 2027 o el proceso D.L. 276.',
       'sugerencias': sugerencias,
       'fuentes': [],
+      'busqueda': p.replaceAll(RegExp(r'[¿?¡!.,]'), ' ').split(' ').where((w) => w.length > 4).take(2).join(' '),
     };
   }
 
