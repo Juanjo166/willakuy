@@ -144,9 +144,11 @@ class _Marco extends StatelessWidget {
       return Scaffold(
         body: Row(children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 12, 16),
+            // Misma posición que en la portada, para que la barra no salte al navegar.
+            // En ventanas muy bajas se sube para que quepa con el avatar.
+            padding: EdgeInsets.fromLTRB(RielNavegacion.izquierda,
+                MediaQuery.sizeOf(context).height >= 640 ? RielNavegacion.arriba : 16, 12, 16),
             child: Column(children: [
-              const Spacer(),
               ValueListenableBuilder(
                 valueListenable: Avisos.noLeidos,
                 builder: (context, n, _) => RielNavegacion(
@@ -167,18 +169,11 @@ class _Marco extends StatelessWidget {
       body: shell,
       bottomNavigationBar: ValueListenableBuilder(
         valueListenable: Avisos.noLeidos,
-        builder: (context, n, _) => NavigationBar(
-          selectedIndex: shell.currentIndex,
-          onDestinationSelected: _ir,
-          destinations: [
-            for (final (i, s, t) in _destinos)
-              NavigationDestination(
-                icon: Badge(isLabelVisible: t == 'Avisos' && n > 0, label: Text('$n'), child: Icon(i)),
-                selectedIcon: Badge(
-                    isLabelVisible: t == 'Avisos' && n > 0, label: Text('$n'), child: Icon(s, color: Tema.tinta)),
-                label: t,
-              ),
-          ],
+        builder: (context, n, _) => BarraMovil(
+          destinos: _destinos,
+          actual: shell.currentIndex,
+          contadores: {'Avisos': n},
+          onIr: _ir,
         ),
       ),
     );

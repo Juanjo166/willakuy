@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import '../datos.dart';
+import '../saludo.dart';
 import '../tema.dart';
 import '../widgets.dart';
 
@@ -20,11 +21,6 @@ class _Estado extends State<ConvocatoriasPantalla> {
 
   Future<List<Map<String, dynamic>>> _cargar() => Datos.convocatorias(estado: _estado, texto: _texto);
   void _recargar() => setState(() => _futuro = _cargar());
-
-  String get _saludo {
-    final h = DateTime.now().hour;
-    return h < 12 ? 'Buenos días' : (h < 19 ? 'Buenas tardes' : 'Buenas noches');
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -44,8 +40,8 @@ class _Estado extends State<ConvocatoriasPantalla> {
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text('$_saludo 👋',
-                          style: t.headlineMedium?.copyWith(
+                      Saludo(
+                          estilo: t.headlineMedium?.copyWith(
                               color: Colors.white, fontWeight: FontWeight.w300, letterSpacing: -.5)),
                       const SizedBox(height: 6),
                       Text('Convocatorias oficiales de educación en Ayacucho',

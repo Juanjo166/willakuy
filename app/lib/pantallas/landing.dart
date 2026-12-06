@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../riel.dart';
 import '../tema.dart';
 import 'portada.dart';
 
@@ -8,12 +9,28 @@ import 'portada.dart';
 class LandingPantalla extends StatelessWidget {
   const LandingPantalla({super.key});
 
+  // Barra inferior en móvil: la misma píldora que en los módulos.
+  static const _destinos = [
+    (Icons.home_outlined, Icons.home_rounded, 'Inicio', '/'),
+    (Icons.grid_view_outlined, Icons.grid_view_rounded, 'Convocatorias', '/inicio'),
+    (Icons.auto_awesome_outlined, Icons.auto_awesome_rounded, 'Asistente', '/asistente'),
+    (Icons.description_outlined, Icons.description_rounded, 'Documentos', '/documentos'),
+    (Icons.notifications_none_rounded, Icons.notifications_rounded, 'Avisos', '/avisos'),
+  ];
+
   @override
   Widget build(BuildContext context) {
     final ancho = MediaQuery.sizeOf(context).width;
     final movil = ancho < 900;
     return Scaffold(
       backgroundColor: Colors.white,
+      bottomNavigationBar: movil
+          ? BarraMovil(
+              destinos: [for (final (i, s, t, _) in _destinos) (i, s, t)],
+              actual: 0,
+              onIr: (i) => context.go(_destinos[i].$4),
+            )
+          : null,
       body: SingleChildScrollView(
         child: Column(children: [
           Portada(movil: movil),

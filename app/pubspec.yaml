@@ -43,7 +43,6 @@ dependencies:
   flutter_localizations:
     sdk: flutter
   file_picker: ^13.4.1
-
 dev_dependencies:
   flutter_test:
     sdk: flutter
@@ -68,6 +67,12 @@ flutter:
 
   assets:
     - assets/img/
+
+  # Solo los íconos de línea fina que usamos (saludo); Flutter recorta la fuente al compilar.
+  fonts:
+    - family: LucideFino
+      fonts:
+        - asset: assets/fonts/lucide-300.ttf
 
   # To add assets to your application, add an assets section, like this:
   # assets:

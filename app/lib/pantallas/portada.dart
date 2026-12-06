@@ -83,13 +83,8 @@ class _PortadaState extends State<Portada> {
               _Nav(compacta: tam.width < 1050),
               Expanded(
                 child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  if (tam.width >= 1150) ...[
-                    Padding(
-                      padding: const EdgeInsets.only(top: 50),
-                      child: RielNavegacion(actual: '/', onIr: (ruta) => context.go(ruta)),
-                    ),
-                    const SizedBox(width: 40),
-                  ],
+                  // Espacio de la barra lateral, que se dibuja aparte en posición fija.
+                  if (tam.width >= 1150) const SizedBox(width: 102),
                   const Expanded(
                     child: Padding(padding: EdgeInsets.only(top: 44), child: _Texto(movil: false)),
                   ),
@@ -162,6 +157,14 @@ class _PortadaState extends State<Portada> {
                 ),
               ),
             if (movil) contenido else Positioned.fill(child: contenido),
+            // Barra lateral en la misma posición de pantalla que en los módulos
+            // (se resta el margen de 16 que rodea la portada).
+            if (!movil && tam.width >= 1150)
+              Positioned(
+                left: RielNavegacion.izquierda - 16,
+                top: RielNavegacion.arriba - 16,
+                child: RielNavegacion(actual: '/', onIr: (ruta) => context.go(ruta)),
+              ),
           ]),
         ),
       ),
@@ -232,12 +235,7 @@ class _Nav extends StatelessWidget {
       InkWell(
         onTap: () => context.go('/'),
         child: Row(children: [
-          Container(
-            width: 34,
-            height: 34,
-            decoration: BoxDecoration(color: _C.tinta, borderRadius: BorderRadius.circular(11)),
-            child: const Icon(Icons.forum_rounded, color: Colors.white, size: 18),
-          ),
+          const Logo(tam: 36, conTexto: false),
           const SizedBox(width: 12),
           const Text('WILLAKUY',
               style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14, letterSpacing: 4.5, color: _C.tinta)),

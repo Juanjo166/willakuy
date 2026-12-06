@@ -1,11 +1,11 @@
 {
-    "name": "willakuy",
-    "short_name": "willakuy",
+    "name": "Willakuy",
+    "short_name": "Willakuy",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#F6F1EA",
+    "theme_color": "#933A2A",
+    "description": "Convocatorias y documentos oficiales de educación en Ayacucho.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [
