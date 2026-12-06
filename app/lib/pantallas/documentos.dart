@@ -25,13 +25,14 @@ class _Estado extends State<DocumentosPantalla> {
     ('cronograma', 'Cronogramas'),
     ('resultados', 'Resultados'),
     ('fe_erratas', 'Fe de erratas'),
+    ('normativa', 'Normas'),
   ];
 
   final _campo = TextEditingController();
 
   void _buscar(String q) => setState(() {
         _q = q.trim();
-        _futuro = _q.isEmpty ? Datos.documentosRecientes() : Datos.buscar(_q);
+        _futuro = _q.isEmpty ? Datos.documentosRecientes(tipo: _tipo) : Datos.buscar(_q);
       });
 
   void _desdeRuta() {
@@ -84,7 +85,10 @@ class _Estado extends State<DocumentosPantalla> {
                           label: Text(etiqueta),
                           selected: _tipo == valor,
                           showCheckmark: false,
-                          onSelected: (_) => setState(() => _tipo = valor),
+                          onSelected: (_) => setState(() {
+                            _tipo = valor;
+                            if (_q.isEmpty) _futuro = Datos.documentosRecientes(tipo: valor);
+                          }),
                         ),
                       ),
                   ]),

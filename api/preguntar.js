@@ -33,7 +33,7 @@ const ESQUEMA_BUSQUEDA = {
     tema: { type: Type.ARRAY, items: { type: Type.STRING },
       description: '1 a 3 palabras SUELTAS que distinguen el tema (p. ej. "cese", "destaque"), no genéricas.' },
     extra: { type: Type.ARRAY, items: { type: Type.STRING },
-      description: 'Otras palabras útiles pero comunes (docente, requisitos, convocatoria, UGEL...).' },
+      description: 'Otras palabras útiles pero comunes (requisitos, plazas...). Nunca "MINEDU", "Ley", "Perú" ni "docente" salvo que sean el tema.' },
     sinonimos: { type: Type.ARRAY, items: { type: Type.STRING },
       description: 'Hasta 5 sinónimos o términos oficiales del tema, como aparecerían en un documento.' },
   },
@@ -70,25 +70,32 @@ async function terminosDeBusqueda(pregunta, anterior) {
 
 const frase = (t) => (t.includes(' ') ? `"${t}"` : t);
 
-// Busca de lo más preciso a lo más amplio y junta sin repetir:
-// 1) todas las palabras, 2) cada palabra del tema con las extra, 3) el tema o sus sinónimos, 4) cualquiera.
-// Máximo 2 fragmentos por documento, para que no lo llene uno solo.
-async function buscar({ tema, extra, sinonimos }, limite = 8) {
+// Varias búsquedas, de lo más preciso a lo más amplio:
+// todas las palabras; solo el tema; cada par de palabras del tema ("cese edad");
+// el tema o sus sinónimos; cualquiera. Se intercalan los mejores de cada una
+// (una búsqueda amplia no tapa a una precisa) y se toman máximo 3 fragmentos por
+// documento: una ley larga aporta varias páginas, pero no llena todo.
+async function buscar({ tema, extra, sinonimos }, limite = 10) {
   // Las frases de varias palabras casi nunca aparecen tal cual: también se busca cada palabra del tema.
   tema = [...new Set([...tema, ...tema.flatMap(palabrasDe)])];
+  const t = tema.slice(0, 4);
+  const pares = t.flatMap((a, i) => t.slice(i + 1).map((b) => `${frase(a)} ${frase(b)}`)).slice(0, 4);
   const consultas = [
     [...tema, ...extra].map(frase).join(' '),
-    ...tema.slice(0, 3).map((t) => [t, ...extra].map(frase).join(' ')), // cada tema con todo lo demás
+    tema.map(frase).join(' '),
+    ...pares,
     [...tema, ...sinonimos].map(frase).join(' or '),
     [...tema, ...extra, ...sinonimos].map(frase).join(' or '),
   ].filter((q, i, a) => q && a.indexOf(q) === i);
-  const resultados = await Promise.all(consultas.map((q) => supabase.rpc('buscar_fragmentos', { q, limite: 20 })));
+  const resultados = await Promise.all(consultas.map((q) => supabase.rpc('buscar_fragmentos', { q, limite: 12 })));
   const error = resultados.find((r) => r.error)?.error;
   if (error) throw error;
+  const listas = resultados.map((r) => r.data ?? []);
   const vistos = new Set(), porDoc = new Map(), salida = [];
-  for (const r of resultados) {
-    for (const x of r.data ?? []) {
-      if (vistos.has(x.fragmento_id) || (porDoc.get(x.documento_id) ?? 0) >= 2) continue;
+  for (let i = 0; i < 12; i++) {
+    for (const lista of listas) {
+      const x = lista[i];
+      if (!x || vistos.has(x.fragmento_id) || (porDoc.get(x.documento_id) ?? 0) >= 3) continue;
       vistos.add(x.fragmento_id);
       porDoc.set(x.documento_id, (porDoc.get(x.documento_id) ?? 0) + 1);
       salida.push(x);
@@ -135,6 +142,9 @@ Qué haces:
 - Datos concretos (fechas, requisitos, plazas, resultados, números de documento): SOLO con lo que dicen las
   FUENTES [F#] o el CATÁLOGO [D#], citando cada dato. Nunca inventes ni completes fechas o cifras. estado "respondida".
 - Si un documento posterior reprograma o corrige a otro, da el dato vigente y menciónalo.
+- Entre las FUENTES puede haber normas (Ley N.° 29944 de Reforma Magisterial, su Reglamento D.S. N.° 004-2013-ED
+  y otras). Úsalas para preguntas sobre la carrera docente (escalas, cese, licencias, evaluaciones, derechos):
+  responde con lo que dice la norma y cita el artículo si aparece.
 - Si piden un dato que no está: dilo con amabilidad, ofrece lo más cercano que sí hay en el catálogo y sugiere
   revisar la página oficial de la DREA. estado "sin_evidencia".
 - Temas ajenos a convocatorias de educación: responde en una línea con cortesía y vuelve a lo que puedes ayudar.

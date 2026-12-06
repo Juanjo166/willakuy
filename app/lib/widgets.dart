@@ -176,6 +176,7 @@ class BuscadorBlanco extends StatelessWidget {
       'resultados' => (Icons.fact_check_rounded, Tema.exito, 'Resultados'),
       'fe_erratas' => (Icons.edit_note_rounded, Tema.primario, 'Fe de erratas'),
       'comunicado' => (Icons.campaign_rounded, Tema.acento, 'Comunicado'),
+      'normativa' => (Icons.balance_rounded, Tema.tinta, 'Norma'),
       _ => (Icons.description_rounded, Tema.suave, 'Documento'),
     };
 

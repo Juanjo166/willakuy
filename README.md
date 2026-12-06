@@ -105,6 +105,14 @@ curl.exe -X POST https://TU-APP.vercel.app/api/ingestar -H "Authorization: Beare
 ```
 Si el PDF trae texto se extrae directo; si es escaneado o imagen, Gemini lo transcribe. Al quedar `listo`, se crean avisos para quienes siguen la convocatoria.
 
+## Normas (leyes y reglamentos)
+Para que el asistente responda preguntas sobre la carrera docente (escalas, cese, licencias...), las normas se cargan
+como documentos de tipo `normativa` (aparecen en Documentos > Normas). Ya están la Ley N.° 29944 y su Reglamento
+(D.S. N.° 004-2013-ED), textos actualizados del Congreso. Para sumar otra, descarga el PDF oficial y ejecuta:
+```powershell
+node scripts/cargar-norma.mjs ruta\norma.pdf https://url-oficial.pdf "Título" "Número" 2013-05-03 MINEDU
+```
+
 ## Importación automática (DREA y UGEL)
 Cada hora Supabase (pg_cron) llama a dos funciones, con el secreto `notificar_token` de Vault:
 - **Minuto 5 → `/api/importar-drea`** (migración 005): lee https://dreayacucho.gob.pe/avisos.

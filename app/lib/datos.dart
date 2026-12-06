@@ -69,13 +69,12 @@ class Datos {
         .limit(6);
   }
 
-  static Future<List<Map<String, dynamic>>> documentosRecientes() async {
-    if (Config.demo) return _demo(Demo.documentos);
-    return await _db
-        .from('documentos')
-        .select('*, convocatorias(titulo)')
-        .order('fecha_publicacion', ascending: false)
-        .limit(30);
+  /// Los más recientes; con [tipo], los de ese tipo (las normas son antiguas y no salen entre los recientes).
+  static Future<List<Map<String, dynamic>>> documentosRecientes({String? tipo}) async {
+    if (Config.demo) return _demo([for (final d in Demo.documentos) if (tipo == null || d['tipo'] == tipo) d]);
+    var q = _db.from('documentos').select('*, convocatorias(titulo)');
+    if (tipo != null) q = q.eq('tipo', tipo);
+    return await q.order('fecha_publicacion', ascending: false).limit(30);
   }
 
   static Future<List<Map<String, dynamic>>> buscar(String q) async {
