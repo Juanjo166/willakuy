@@ -122,6 +122,19 @@ class Sesion {
     await _db.auth.resetPasswordForEmail(email.trim(), redirectTo: '$web/?recuperar=1');
   }
 
+  /// Verifica el código de recuperación que llegó por correo.
+  /// Crea una sesión temporal y lleva a la pantalla de nueva contraseña.
+  static Future<void> verificarCodigo(String email, String codigo) async {
+    if (Config.demo) {
+      await Future.delayed(const Duration(milliseconds: 500));
+      if (codigo.trim() != '123456') throw Exception('Token has expired or is invalid');
+    } else {
+      await _db.auth.verifyOTP(email: email.trim(), token: codigo.trim(), type: OtpType.recovery);
+      await _cargarPerfil();
+    }
+    recuperando.value = true;
+  }
+
   /// ¿El enlace de recuperación sigue vigente? (si venció, no hay sesión).
   static bool get enlaceValido => Config.demo || _db.auth.currentUser != null;
 
@@ -153,6 +166,9 @@ String mensajeError(Object e) {
   if (t.contains('Email not confirmed')) return 'Confirma tu correo antes de iniciar sesión.';
   if (t.contains('For security purposes') || t.contains('rate limit')) {
     return 'Ya enviamos un correo hace poco. Espera un minuto y vuelve a intentarlo.';
+  }
+  if (t.contains('Token has expired') || t.contains('otp_expired')) {
+    return 'El código no es válido o ya venció. Pide uno nuevo.';
   }
   if (t.contains('should be different')) return 'La nueva contraseña debe ser distinta de la anterior.';
   if (t.contains('Anonymous sign-ins are disabled')) return 'El acceso como invitado está desactivado en Supabase.';

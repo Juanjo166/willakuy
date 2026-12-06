@@ -60,17 +60,10 @@ class _Estado extends State<LoginPantalla> {
     }
   }
 
-  Future<void> _olvide() async {
-    final enviado = await showDialog<String>(
-      context: context,
-      builder: (_) => _DialogoRecuperar(email: _email.text.trim()),
-    );
-    if (enviado == null || !mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      behavior: SnackBarBehavior.floating,
-      content: Text('Si $enviado tiene una cuenta, te llegará un enlace para crear una nueva contraseña.'),
-    ));
-  }
+  Future<void> _olvide() => showDialog<void>(
+        context: context,
+        builder: (_) => _DialogoRecuperar(email: _email.text.trim()),
+      );
 
   Future<void> _invitado() async {
     setState(() {
@@ -256,8 +249,8 @@ class _Estado extends State<LoginPantalla> {
   }
 }
 
-/// Pide el correo y envía el enlace para crear una nueva contraseña.
-/// Devuelve el correo si se envió.
+/// Recuperar contraseña en dos pasos: correo → código que llega por correo.
+/// Funciona igual en la web y en Android (no depende de abrir un enlace).
 class _DialogoRecuperar extends StatefulWidget {
   const _DialogoRecuperar({required this.email});
   final String email;
@@ -267,25 +260,37 @@ class _DialogoRecuperar extends StatefulWidget {
 
 class _DialogoRecuperarEstado extends State<_DialogoRecuperar> {
   late final _email = TextEditingController(text: widget.email);
+  final _codigo = TextEditingController();
   final _form = GlobalKey<FormState>();
-  bool _enviando = false;
+  bool _codigoEnviado = false;
+  bool _ocupado = false;
   String? _error;
 
-  Future<void> _enviar() async {
+  Future<void> _hacer(Future<void> Function() accion) async {
     if (!_form.currentState!.validate()) return;
     setState(() {
-      _enviando = true;
+      _ocupado = true;
       _error = null;
     });
     try {
-      await Sesion.recuperarClave(_email.text);
-      if (mounted) Navigator.pop(context, _email.text.trim());
+      await accion();
     } catch (e) {
       if (mounted) setState(() => _error = mensajeError(e));
     } finally {
-      if (mounted) setState(() => _enviando = false);
+      if (mounted) setState(() => _ocupado = false);
     }
   }
+
+  Future<void> _enviarCodigo() => _hacer(() async {
+        await Sesion.recuperarClave(_email.text);
+        if (mounted) setState(() => _codigoEnviado = true);
+      });
+
+  Future<void> _verificar() => _hacer(() async {
+        await Sesion.verificarCodigo(_email.text, _codigo.text);
+        // La sesión de recuperación lleva a "Crea tu nueva contraseña".
+        if (mounted) Navigator.pop(context);
+      });
 
   @override
   Widget build(BuildContext context) => AlertDialog(
@@ -297,34 +302,67 @@ class _DialogoRecuperarEstado extends State<_DialogoRecuperar> {
           child: SizedBox(
             width: 360,
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              const Text(
-                'Escribe el correo de tu cuenta y te enviaremos un enlace para crear una nueva contraseña.',
-                style: TextStyle(color: Tema.suave, height: 1.5),
+              Text(
+                _codigoEnviado
+                    ? 'Si ${_email.text.trim()} tiene una cuenta, te llegó un correo con un código. Escríbelo aquí.'
+                    : 'Escribe el correo de tu cuenta y te enviaremos un código para crear una nueva contraseña.',
+                style: const TextStyle(color: Tema.suave, height: 1.5),
               ),
               const SizedBox(height: 16),
-              TextFormField(
-                controller: _email,
-                autofocus: widget.email.isEmpty,
-                keyboardType: TextInputType.emailAddress,
-                autofillHints: const [AutofillHints.email],
-                onFieldSubmitted: (_) => _enviar(),
-                decoration: const InputDecoration(prefixIcon: Icon(Icons.mail_outline_rounded), hintText: 'Correo electrónico'),
-                validator: (v) => RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch((v ?? '').trim()) ? null : 'Correo no válido',
-              ),
+              if (!_codigoEnviado)
+                TextFormField(
+                  controller: _email,
+                  autofocus: widget.email.isEmpty,
+                  keyboardType: TextInputType.emailAddress,
+                  autofillHints: const [AutofillHints.email],
+                  onFieldSubmitted: (_) => _enviarCodigo(),
+                  decoration:
+                      const InputDecoration(prefixIcon: Icon(Icons.mail_outline_rounded), hintText: 'Correo electrónico'),
+                  validator: (v) =>
+                      RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch((v ?? '').trim()) ? null : 'Correo no válido',
+                )
+              else ...[
+                TextFormField(
+                  controller: _codigo,
+                  autofocus: true,
+                  keyboardType: TextInputType.number,
+                  autofillHints: const [AutofillHints.oneTimeCode],
+                  textAlign: TextAlign.center,
+                  maxLength: 8,
+                  style: const TextStyle(fontSize: 24, letterSpacing: 8, fontWeight: FontWeight.w700),
+                  onFieldSubmitted: (_) => _verificar(),
+                  decoration: const InputDecoration(hintText: '000000', counterText: ''),
+                  validator: (v) =>
+                      RegExp(r'^\d{6,8}$').hasMatch((v ?? '').trim()) ? null : 'Escribe el código de 6 dígitos',
+                ),
+                Wrap(alignment: WrapAlignment.spaceBetween, children: [
+                  TextButton(
+                    onPressed: _ocupado
+                        ? null
+                        : () => setState(() {
+                              _codigoEnviado = false;
+                              _codigo.clear();
+                              _error = null;
+                            }),
+                    child: const Text('Cambiar correo'),
+                  ),
+                  TextButton(onPressed: _ocupado ? null : _enviarCodigo, child: const Text('Reenviar código')),
+                ]),
+              ],
               if (_error != null) ...[
-                const SizedBox(height: 12),
+                const SizedBox(height: 8),
                 Text(_error!, style: const TextStyle(color: Color(0xFFB4232A))),
               ],
             ]),
           ),
         ),
         actions: [
-          TextButton(onPressed: _enviando ? null : () => Navigator.pop(context), child: const Text('Cancelar')),
+          TextButton(onPressed: _ocupado ? null : () => Navigator.pop(context), child: const Text('Cancelar')),
           FilledButton(
-            onPressed: _enviando ? null : _enviar,
-            child: _enviando
+            onPressed: _ocupado ? null : (_codigoEnviado ? _verificar : _enviarCodigo),
+            child: _ocupado
                 ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                : const Text('Enviar enlace'),
+                : Text(_codigoEnviado ? 'Continuar' : 'Enviar código'),
           ),
         ],
       );

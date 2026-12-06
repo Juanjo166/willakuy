@@ -80,6 +80,9 @@ select vault.create_secret('VALOR_DE_NOTIFICAR_TOKEN', 'notificar_token');
 
 Ver ejecuciones: `select * from cron.job_run_details order by start_time desc limit 10;` y respuestas: `select * from net._http_response order by created desc limit 10;`
 
+## Recuperar contraseña (código por correo)
+La app pide el correo, Supabase envía un **código de 6 dígitos** y el usuario lo escribe en la app (funciona igual en web y Android). En Supabase > Authentication > Email Templates > **Reset Password**, el correo debe incluir `{{ .Token }}` (el código). Puede dejar también el enlace `{{ .ConfirmationURL }}`. En modo demo el código es `123456`.
+
 ## 5. APK de Android
 En `env.json` pon `"API_BASE": "https://TU-APP.vercel.app"` y luego:
 ```powershell
