@@ -34,8 +34,8 @@ Future<void> main() async {
 }
 
 final _router = GoRouter(
-  // En la web se abre la landing; en Android, directo a la app.
-  initialLocation: kIsWeb ? '/' : '/inicio',
+  // Se abre la landing; en Android, si ya hay sesión, directo a la app.
+  initialLocation: kIsWeb || !Sesion.activa ? '/' : '/inicio',
   refreshListenable: Sesion.cambios,
   redirect: (context, state) {
     final ruta = state.matchedLocation;

@@ -92,14 +92,21 @@ class _Estado extends State<LoginPantalla> {
         ),
       ),
     );
-    return Scaffold(
-      backgroundColor: Colors.white,
-      body: ancho
+    // En Android, "atrás" en el login vuelve a la landing en vez de cerrar la app.
+    return PopScope(
+      canPop: context.canPop(),
+      onPopInvokedWithResult: (salio, _) {
+        if (!salio) context.go('/');
+      },
+      child: Scaffold(
+        backgroundColor: Colors.white,
+        body: ancho
           ? Row(children: [
               const Expanded(child: _PanelLateral()),
               Expanded(child: formulario),
             ])
           : SafeArea(child: formulario),
+      ),
     );
   }
 
