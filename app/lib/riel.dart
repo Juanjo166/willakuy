@@ -121,16 +121,19 @@ class _Boton extends StatelessWidget {
     child: Material(
       color: sel ? Tema.tinta : Colors.transparent,
       shape: const CircleBorder(),
-      clipBehavior: Clip.antiAlias,
+      // Sin recortar, para que el número de avisos no quede cortado por el círculo.
       child: InkWell(
         onTap: onTap,
+        customBorder: const CircleBorder(),
         child: SizedBox(
           width: 44,
           height: 44,
-          child: Badge(
-            isLabelVisible: contador > 0,
-            label: Text('$contador'),
-            child: Icon(icono, size: 19, color: sel ? Colors.white : Tema.tinta),
+          child: Center(
+            child: Badge(
+              isLabelVisible: contador > 0,
+              label: Text('$contador'),
+              child: Icon(icono, size: 19, color: sel ? Colors.white : Tema.tinta),
+            ),
           ),
         ),
       ),
@@ -226,9 +229,9 @@ class _ItemMovil extends StatelessWidget {
       child: Material(
         color: sel ? Tema.tinta : Colors.transparent,
         shape: const StadiumBorder(),
-        clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,
+          customBorder: const StadiumBorder(),
           child: AnimatedSize(
             duration: const Duration(milliseconds: 220),
             curve: Curves.easeOut,
