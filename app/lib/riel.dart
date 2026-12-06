@@ -9,8 +9,11 @@ import 'tema.dart';
 /// [actual] es la ruta del módulo abierto ('/', '/inicio', '/documentos',
 /// '/avisos' o '/asistente'); [onIr] recibe la ruta elegida.
 class RielNavegacion extends StatelessWidget {
-  const RielNavegacion({required this.actual, required this.onIr, super.key});
+  const RielNavegacion({required this.actual, required this.onIr, this.contadores = const {}, super.key});
   final String? actual;
+
+  /// Número a mostrar sobre un destino, p. ej. {'/avisos': 3}.
+  final Map<String, int> contadores;
   final ValueChanged<String> onIr;
 
   static const destinos = [
@@ -48,6 +51,7 @@ class RielNavegacion extends StatelessWidget {
                     icono: icono,
                     nombre: nombre,
                     sel: actual == ruta,
+                    contador: contadores[ruta] ?? 0,
                     onTap: () => onIr(ruta),
                   ),
                 ),
@@ -97,7 +101,9 @@ class _Boton extends StatelessWidget {
     required this.nombre,
     required this.sel,
     required this.onTap,
+    this.contador = 0,
   });
+  final int contador;
   final IconData icono;
   final String nombre;
   final bool sel;
@@ -116,7 +122,11 @@ class _Boton extends StatelessWidget {
         child: SizedBox(
           width: 44,
           height: 44,
-          child: Icon(icono, size: 19, color: sel ? Colors.white : Tema.tinta),
+          child: Badge(
+            isLabelVisible: contador > 0,
+            label: Text('$contador'),
+            child: Icon(icono, size: 19, color: sel ? Colors.white : Tema.tinta),
+          ),
         ),
       ),
     ),

@@ -15,6 +15,7 @@ import 'pantallas/landing.dart';
 import 'pantallas/login.dart';
 import 'pantallas/perfil.dart';
 import 'pantallas/preguntar.dart';
+import 'avisos_datos.dart';
 import 'riel.dart';
 import 'sesion.dart';
 import 'tema.dart';
@@ -26,6 +27,8 @@ Future<void> main() async {
     await Supabase.initialize(url: Config.supabaseUrl, publishableKey: Config.supabaseAnonKey);
   }
   await Sesion.iniciar();
+  Avisos.iniciar();
+  Avisos.recibido.addListener(_mostrarAvisoRecibido);
   runApp(const WillakuyApp());
 }
 
@@ -84,6 +87,24 @@ final _router = GoRouter(
   ],
 );
 
+/// Muestra un mensaje cuando llega un aviso con la app abierta.
+final _mensajero = GlobalKey<ScaffoldMessengerState>();
+
+void _mostrarAvisoRecibido() {
+  final a = Avisos.recibido.value;
+  if (a == null) return;
+  _mensajero.currentState?.showSnackBar(SnackBar(
+    behavior: SnackBarBehavior.floating,
+    shape: const StadiumBorder(),
+    content: Row(children: [
+      const Icon(Icons.notifications_active_rounded, color: Colors.white, size: 20),
+      const SizedBox(width: 10),
+      Expanded(child: Text('${a['mensaje'] ?? 'Tienes un aviso nuevo'}', maxLines: 2, overflow: TextOverflow.ellipsis)),
+    ]),
+    action: SnackBarAction(label: 'Ver', onPressed: () => _router.go('/avisos')),
+  ));
+}
+
 class WillakuyApp extends StatelessWidget {
   const WillakuyApp({super.key});
   @override
@@ -92,6 +113,7 @@ class WillakuyApp extends StatelessWidget {
         debugShowCheckedModeBanner: false,
         theme: Tema.claro(),
         routerConfig: _router,
+        scaffoldMessengerKey: _mensajero,
         locale: const Locale('es', 'PE'),
         supportedLocales: const [Locale('es', 'PE')],
         localizationsDelegates: GlobalMaterialLocalizations.delegates,
@@ -125,9 +147,13 @@ class _Marco extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(16, 16, 12, 16),
             child: Column(children: [
               const Spacer(),
-              RielNavegacion(
-                actual: rutas[shell.currentIndex],
-                onIr: (ruta) => ruta == '/' ? context.go('/') : _ir(rutas.indexOf(ruta)),
+              ValueListenableBuilder(
+                valueListenable: Avisos.noLeidos,
+                builder: (context, n, _) => RielNavegacion(
+                  actual: rutas[shell.currentIndex],
+                  contadores: {'/avisos': n},
+                  onIr: (ruta) => ruta == '/' ? context.go('/') : _ir(rutas.indexOf(ruta)),
+                ),
               ),
               const Spacer(),
               _AvatarLateral(sel: shell.currentIndex == 4, onTap: () => _ir(4)),
@@ -139,13 +165,21 @@ class _Marco extends StatelessWidget {
     }
     return Scaffold(
       body: shell,
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: shell.currentIndex,
-        onDestinationSelected: _ir,
-        destinations: [
-          for (final (i, s, t) in _destinos)
-            NavigationDestination(icon: Icon(i), selectedIcon: Icon(s, color: Tema.tinta), label: t),
-        ],
+      bottomNavigationBar: ValueListenableBuilder(
+        valueListenable: Avisos.noLeidos,
+        builder: (context, n, _) => NavigationBar(
+          selectedIndex: shell.currentIndex,
+          onDestinationSelected: _ir,
+          destinations: [
+            for (final (i, s, t) in _destinos)
+              NavigationDestination(
+                icon: Badge(isLabelVisible: t == 'Avisos' && n > 0, label: Text('$n'), child: Icon(i)),
+                selectedIcon: Badge(
+                    isLabelVisible: t == 'Avisos' && n > 0, label: Text('$n'), child: Icon(s, color: Tema.tinta)),
+                label: t,
+              ),
+          ],
+        ),
       ),
     );
   }

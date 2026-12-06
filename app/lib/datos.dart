@@ -112,23 +112,6 @@ class Datos {
     }
   }
 
-  static Future<List<Map<String, dynamic>>> avisos() async {
-    if (Config.demo) return _demo(Demo.avisos);
-    await asegurarSesion();
-    return await _db
-        .from('avisos')
-        .select('*, documentos(titulo, convocatoria_id)')
-        .order('creado_en', ascending: false);
-  }
-
-  static Future<void> marcarLeido(int id) async {
-    if (Config.demo) {
-      Demo.avisos.firstWhere((a) => a['id'] == id)['leido'] = true;
-      return;
-    }
-    await _db.from('avisos').update({'leido': true}).eq('id', id);
-  }
-
   static String? urlArchivo(String? path) => path == null || Config.demo
       ? null
       : _db.storage.from('documentos').getPublicUrl(path);

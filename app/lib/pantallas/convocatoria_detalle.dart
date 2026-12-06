@@ -32,7 +32,7 @@ class _Estado extends State<ConvocatoriaDetallePantalla> {
           behavior: SnackBarBehavior.floating,
           shape: const StadiumBorder(),
           content: Text(nuevo
-              ? 'Te avisaremos cuando haya documentos nuevos.'
+              ? 'Te avisaremos de documentos nuevos, cambios y fechas próximas.'
               : 'Dejaste de seguir esta convocatoria.'),
         ));
       }

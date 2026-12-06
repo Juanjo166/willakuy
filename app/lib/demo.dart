@@ -28,8 +28,9 @@ class Demo {
   static final seguidas = <String>{_c1};
 
   static final avisos = <Map<String, dynamic>>[
-    {'id': 1, 'mensaje': 'Nuevo documento: Comunicado: reprogramación de cronograma D.L. 276 - 2026', 'leido': false, 'creado_en': '2026-12-04T16:52:00-05:00', 'documentos': {'convocatoria_id': _c1}},
-    {'id': 2, 'mensaje': 'Nuevo documento: Cronograma del proceso D.L. 276 - 2026', 'leido': true, 'creado_en': '2026-11-20T10:01:00-05:00', 'documentos': {'convocatoria_id': _c1}},
+    {'id': 3, 'tipo': 'nueva', 'convocatoria_id': _c2, 'mensaje': 'Nueva convocatoria: Contrato docente 2027 - UGEL Huamanga (UGEL Huamanga)', 'leido': false, 'creado_en': '2026-12-01T09:01:00-05:00'},
+    {'id': 1, 'tipo': 'documento', 'convocatoria_id': _c1, 'mensaje': 'Nuevo documento: Comunicado: reprogramación de cronograma D.L. 276 - 2026', 'leido': false, 'creado_en': '2026-12-04T16:52:00-05:00', 'documentos': {'convocatoria_id': _c1}},
+    {'id': 2, 'tipo': 'documento', 'convocatoria_id': _c1, 'mensaje': 'Nuevo documento: Cronograma del proceso D.L. 276 - 2026', 'leido': true, 'creado_en': '2026-11-20T10:01:00-05:00', 'documentos': {'convocatoria_id': _c1}},
   ];
 
   static Map<String, dynamic> respuesta(String pregunta) {
