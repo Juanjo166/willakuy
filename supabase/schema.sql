@@ -443,3 +443,19 @@ select cron.schedule('willakuy-drea', '5 * * * *', $$
     timeout_milliseconds := 60000
   )
 $$);
+
+-- ---------------------------------------------------------------
+-- Importación automática de las UGEL con WordPress (migración 006)
+-- ---------------------------------------------------------------
+-- Cada hora, al minuto 35
+select cron.schedule('willakuy-ugel', '35 * * * *', $$
+  select net.http_post(
+    url := 'https://willakuy.lat/api/importar-ugel',
+    headers := jsonb_build_object(
+      'Content-Type', 'application/json',
+      'Authorization', 'Bearer ' || (select decrypted_secret from vault.decrypted_secrets where name = 'notificar_token')
+    ),
+    body := '{}'::jsonb,
+    timeout_milliseconds := 60000
+  )
+$$);

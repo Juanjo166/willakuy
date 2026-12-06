@@ -6,7 +6,7 @@
 // Lo usan /api/ingestar (subida manual del admin) y el importador de la DREA.
 import { extractText, getDocumentProxy } from 'unpdf';
 import { Type, ThinkingLevel } from '@google/genai';
-import { supabase, gemini, MODELO } from './clientes.js';
+import { supabase, gemini, MODELO, generarConReintentos } from './clientes.js';
 
 const MIN_CARACTERES_POR_PAGINA = 80;
 const MAX_BYTES_EN_LINEA = 18 * 1024 * 1024; // más grande: se sube a la Files API de Gemini
@@ -83,6 +83,9 @@ Sobre "convocatoria":
   Fíjate en los documentos que ya tiene cada convocatoria.
 - Solo si es claramente otro proceso, usa accion "nueva" con un título corto y general del
   proceso (p. ej. "Contratación de personal administrativo D.L. 276 - 2027"), no el título del comunicado.
+  No pongas el nombre de la entidad (DREA, UGEL...) en el título: ya se muestra aparte.
+- Ojo: nombramiento y contratación son procesos distintos aunque ambos sean D.L. 276; igual que
+  la renovación de una encargatura frente a un nuevo proceso de selección.
 - Documentos de gestión, manuales, boletines, saludos o avisos generales: accion "ninguna".
 - tipo: contrata_docente (contrato docente), cas (CAS), dl276 (D.L. 276), otro (encargaturas, directivos, etc.).
 - estado: "abierta" si recibe postulaciones; "en_proceso" si está en evaluación, entrevistas o resultados
@@ -188,7 +191,9 @@ export async function procesarDocumento(doc, { sugerirConvocatoria = false } = {
 
     const conConvocatoria = sugerirConvocatoria && !doc.convocatoria_id;
     const existentes = conConvocatoria
+      // Solo las de la misma entidad: un proceso de una UGEL nunca se une con uno de la DREA
       ? (await supabase.from('convocatorias').select('id, titulo, entidad, tipo, estado, documentos(titulo, fecha_publicacion)')
+        .eq('entidad', doc.entidad || 'DREA')
         .order('creado_en', { ascending: false }).limit(60)).data ?? []
       : [];
 
@@ -218,7 +223,7 @@ export async function procesarDocumento(doc, { sugerirConvocatoria = false } = {
     let datos;
     for (let intento = 1; ; intento++) {
       try {
-        const r = await gemini.models.generateContent({
+        const r = await generarConReintentos({
           model: MODELO,
           contents: [{ role: 'user', parts: partes }],
           config: {
@@ -235,6 +240,10 @@ export async function procesarDocumento(doc, { sugerirConvocatoria = false } = {
         break;
       } catch (e) {
         if (intento >= 2 || !(e instanceof SyntaxError || /no devolvió/.test(e.message))) throw e;
+        // RECITATION: Gemini no copia textos que ya circulan en la web. Se piden solo los datos.
+        if (/RECITATION/.test(e.message) && !tieneTexto) {
+          partes[partes.length - 1] = { text: `${contexto}\n\nNo transcribas el documento: devuelve "paginas" vacío y completa el resto con tus palabras.` };
+        }
       }
     }
 

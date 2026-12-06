@@ -22,6 +22,19 @@ export const supabase = createClient(
 export const gemini = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
 export const MODELO = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
 
+// Gemini a veces responde 503 (saturado) o 429 (límite por minuto): se reintenta con espera.
+export async function generarConReintentos(params, esperasMs = [3000, 10000, 25000]) {
+  for (let i = 0; ; i++) {
+    try {
+      return await gemini.models.generateContent(params);
+    } catch (e) {
+      const temporal = [429, 500, 503].includes(e?.status);
+      if (!temporal || i >= esperasMs.length) throw e;
+      await new Promise((r) => setTimeout(r, esperasMs[i]));
+    }
+  }
+}
+
 // CORS solo para desarrollo: Flutter Web corre en otro puerto de localhost.
 // En producción la web y /api están en el mismo dominio y no hace falta.
 const ORIGEN_LOCAL = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;

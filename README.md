@@ -105,6 +105,22 @@ curl.exe -X POST https://TU-APP.vercel.app/api/ingestar -H "Authorization: Beare
 ```
 Si el PDF trae texto se extrae directo; si es escaneado o imagen, Gemini lo transcribe. Al quedar `listo`, se crean avisos para quienes siguen la convocatoria.
 
+## Importación automática (DREA y UGEL)
+Cada hora Supabase (pg_cron) llama a dos funciones, con el secreto `notificar_token` de Vault:
+- **Minuto 5 → `/api/importar-drea`** (migración 005): lee https://dreayacucho.gob.pe/avisos.
+- **Minuto 35 → `/api/importar-ugel`** (migración 006): lee la API de WordPress de las UGEL de
+  `api/_lib/ugel.js` (Huamanga, Huanca Sancos, Lucanas). Una IA descarta lo que no interesa a docentes.
+
+Cada una revisa los últimos 3 días, descarga los archivos nuevos (PDF, Google Drive o imagen),
+los procesa con IA, los une a una convocatoria de la misma entidad (o crea una) y los publica.
+Por el límite de 60 s de Vercel, son hasta 3 archivos por llamada. Para cargas grandes, desde la PC:
+```powershell
+node scripts/importar-drea.mjs 2026-09-05
+node scripts/importar-ugel.mjs 2026-09-05
+node scripts/importar-ugel.mjs 2026-11-20 0 "" --ver   # solo muestra qué importaría
+```
+Para sumar otra UGEL con WordPress, agrégala a `FUENTES` en `api/_lib/ugel.js`.
+
 ## Reglas del equipo
 - Solo datos sintéticos o documentos públicos. No guardar nombres ni DNI de postulantes.
 - Las claves solo en variables de entorno.
