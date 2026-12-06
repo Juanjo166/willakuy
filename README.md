@@ -63,6 +63,23 @@ vercel deploy --prebuilt --prod
 ```
 Vercel sirve `app/build/web` y las funciones `/api/*` en el mismo dominio.
 
+## Avisos por correo (Resend + dominio propio)
+Supabase llama a `/api/notificar` cada 10 minutos (pg_cron). La función junta los avisos nuevos de cada usuario con cuenta y le envía **un** correo. Los invitados no reciben correo. Cada usuario puede desactivarlos en **Perfil**.
+
+1. Ejecuta `supabase/migraciones/004_avisos_correo.sql` en el SQL Editor.
+2. En [resend.com](https://resend.com): crea la cuenta, agrega tu dominio en **Domains**, copia los registros DNS a tu proveedor del dominio y espera a que diga *Verified*. Luego crea una **API Key** (permiso *Sending access*).
+3. En Vercel (Production y Preview) agrega:
+   - `RESEND_API_KEY`: la clave de Resend.
+   - `CORREO_REMITENTE`: p. ej. `Willakuy <avisos@tudominio.pe>` (debe ser del dominio verificado).
+   - `NOTIFICAR_TOKEN`: el mismo valor que está en tu `.env.local`.
+4. En el SQL Editor guarda ese mismo token en Vault (cámbialo por el valor real):
+```sql
+select vault.create_secret('VALOR_DE_NOTIFICAR_TOKEN', 'notificar_token');
+```
+5. Vuelve a desplegar. Para probar, como admin: `POST /api/notificar` con `{"prueba": "tu@correo.com"}`.
+
+Ver ejecuciones: `select * from cron.job_run_details order by start_time desc limit 10;` y respuestas: `select * from net._http_response order by created desc limit 10;`
+
 ## 5. APK de Android
 En `env.json` pon `"API_BASE": "https://TU-APP.vercel.app"` y luego:
 ```powershell

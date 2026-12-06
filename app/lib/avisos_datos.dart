@@ -134,6 +134,24 @@ class Avisos {
     noLeidos.value = 0;
   }
 
+  // ---- Correo ----
+  static bool _demoCorreo = true;
+
+  /// ¿Recibe los avisos también por correo? (solo cuentas, no invitados)
+  static Future<bool> correoActivo() async {
+    if (Config.demo) return _demoCorreo;
+    final r = await _db.from('perfiles').select('avisos_correo').eq('id', _db.auth.currentUser!.id).maybeSingle();
+    return r?['avisos_correo'] ?? true;
+  }
+
+  static Future<void> cambiarCorreo(bool activar) async {
+    if (Config.demo) {
+      _demoCorreo = activar;
+      return;
+    }
+    await _db.rpc('cambiar_avisos_correo', params: {'activar': activar});
+  }
+
   // ---- Intereses (convocatorias nuevas que quiere recibir) ----
   static Intereses _demoIntereses = (entidades: const [], tipos: const []);
 

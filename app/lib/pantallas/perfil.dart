@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../avisos_datos.dart';
 import '../sesion.dart';
 import '../tema.dart';
 import '../widgets.dart';
@@ -72,6 +73,10 @@ class PerfilPantalla extends StatelessWidget {
                     onTap: () => context.go('/avisos'),
                   ),
                   const SizedBox(height: 12),
+                  if (!u.invitado) ...[
+                    _AvisosCorreo(email: u.email),
+                    const SizedBox(height: 12),
+                  ],
                   _Opcion(
                     icono: Icons.info_outline_rounded,
                     color: Tema.celeste,
@@ -138,6 +143,61 @@ class _Opcion extends StatelessWidget {
             ]),
           ),
           const Icon(Icons.chevron_right_rounded, color: Tema.suave),
+        ]),
+      );
+}
+
+/// Interruptor para recibir los avisos también por correo.
+class _AvisosCorreo extends StatefulWidget {
+  const _AvisosCorreo({this.email});
+  final String? email;
+  @override
+  State<_AvisosCorreo> createState() => _AvisosCorreoEstado();
+}
+
+class _AvisosCorreoEstado extends State<_AvisosCorreo> {
+  bool? _activo;
+
+  @override
+  void initState() {
+    super.initState();
+    Avisos.correoActivo().then((v) => mounted ? setState(() => _activo = v) : null).catchError((_) {});
+  }
+
+  Future<void> _cambiar(bool v) async {
+    setState(() => _activo = v);
+    try {
+      await Avisos.cambiarCorreo(v);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _activo = !v);
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('No se pudo guardar: $e')));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => TarjetaSuave(
+        onTap: _activo == null ? null : () => _cambiar(!_activo!),
+        child: Row(children: [
+          Container(
+            width: 48,
+            height: 48,
+            decoration: BoxDecoration(color: Tema.primario.withValues(alpha: .12), borderRadius: BorderRadius.circular(14)),
+            child: const Icon(Icons.mark_email_unread_rounded, color: Tema.primario),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Text('Avisos por correo', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+              const SizedBox(height: 2),
+              Text(
+                  _activo == false
+                      ? 'Desactivado. Solo verás los avisos en la app.'
+                      : 'Te enviamos un resumen a ${widget.email ?? 'tu correo'}.',
+                  style: const TextStyle(color: Tema.suave, fontSize: 13)),
+            ]),
+          ),
+          Switch(value: _activo ?? true, onChanged: _activo == null ? null : _cambiar),
         ]),
       );
 }
