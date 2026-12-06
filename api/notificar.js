@@ -13,8 +13,10 @@ const REMITENTE = process.env.CORREO_REMITENTE; // p. ej. 'Willakuy <avisos@tudo
 const VENTANA_HORAS = 48; // avisos más antiguos ya no se envían por correo
 
 function autorizadoCron(req) {
-  const esperado = process.env.NOTIFICAR_TOKEN;
-  const token = (req.headers.authorization ?? '').replace(/^Bearer\s+/i, '');
+  // Tolera espacios o comillas pegados por error al guardar la clave en Vault o Vercel
+  const limpio = (s) => String(s ?? '').trim().replace(/^["']|["']$/g, '').trim();
+  const esperado = limpio(process.env.NOTIFICAR_TOKEN);
+  const token = limpio((req.headers.authorization ?? '').replace(/^Bearer\s+/i, ''));
   if (!esperado || !token || token.length !== esperado.length) return false;
   return timingSafeEqual(Buffer.from(token), Buffer.from(esperado));
 }
