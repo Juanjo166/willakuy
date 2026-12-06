@@ -320,7 +320,8 @@ class _Burbuja extends StatelessWidget {
                     borderRadius: BorderRadius.circular(16),
                   ),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    const Text('Fuentes', style: TextStyle(fontWeight: FontWeight.w800, color: Tema.primario, fontSize: 13)),
+                    Text(r?['estado'] == 'busqueda' ? 'Documentos encontrados' : 'Fuentes',
+                        style: const TextStyle(fontWeight: FontWeight.w800, color: Tema.primario, fontSize: 13)),
                     const SizedBox(height: 6),
                     for (final f in fuentes)
                       InkWell(
@@ -346,6 +347,7 @@ class _Burbuja extends StatelessWidget {
                   ]),
                 ),
               ],
+              if (r?['consulta_id'] != null && r?['estado'] != 'conversacion') _Valorar(r!),
               if (onSugerencia != null && sugerencias.isNotEmpty) ...[
                 const SizedBox(height: 14),
                 Wrap(spacing: 8, runSpacing: 8, children: [
@@ -457,4 +459,43 @@ class _Entrada extends StatelessWidget {
           ]),
         ),
       );
+}
+
+/// ¿Te sirvió? 👍 / 👎 (indicador de utilidad percibida). Se guarda en la respuesta para no repetir.
+class _Valorar extends StatefulWidget {
+  const _Valorar(this.r);
+  final Map<String, dynamic> r;
+  @override
+  State<_Valorar> createState() => _ValorarEstado();
+}
+
+class _ValorarEstado extends State<_Valorar> {
+  Future<void> _votar(int valor) async {
+    setState(() => widget.r['valoracion'] = valor);
+    try {
+      await Datos.valorar(widget.r['consulta_id'] as int, valor);
+    } catch (_) {/* si falla, no molesta al usuario */}
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final v = widget.r['valoracion'];
+    Widget boton(int valor, IconData icono, IconData lleno, String ayuda) => IconButton(
+          tooltip: ayuda,
+          visualDensity: VisualDensity.compact,
+          iconSize: 18,
+          onPressed: v == null ? () => _votar(valor) : null,
+          icon: Icon(v == valor ? lleno : icono, color: v == valor ? Tema.primario : Tema.suave),
+        );
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Row(children: [
+        Text(v == null ? '¿Te sirvió esta respuesta?' : 'Gracias por tu opinión',
+            style: const TextStyle(color: Tema.suave, fontSize: 12.5)),
+        const SizedBox(width: 4),
+        boton(1, Icons.thumb_up_alt_outlined, Icons.thumb_up_alt_rounded, 'Me sirvió'),
+        boton(-1, Icons.thumb_down_alt_outlined, Icons.thumb_down_alt_rounded, 'No me sirvió'),
+      ]),
+    );
+  }
 }

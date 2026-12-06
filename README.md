@@ -113,6 +113,21 @@ como documentos de tipo `normativa` (aparecen en Documentos > Normas). Ya están
 node scripts/cargar-norma.mjs ruta\norma.pdf https://url-oficial.pdf "Título" "Número" 2013-05-03 MINEDU
 ```
 
+## Protección de datos y evaluación del asistente
+- **DNI ocultos:** todo número suelto de 8 dígitos se guarda como `********` en el índice y nunca sale en una
+  respuesta (`api/_lib/privacidad.js`). Para datos cargados antes: `node scripts/enmascarar-dni.mjs`.
+  Los PDF originales no se modifican: no cargar expedientes de personal ni datos sensibles.
+- **Registro de consultas** (migración 007): cada pregunta guarda estado, fuentes, tiempo y la valoración 👍/👎,
+  sin identificar a la persona (hash). Se ve en **Panel de administración > Asistente**.
+- **Modo solo búsqueda documental:** interruptor en el mismo panel (o `MODO_BUSQUEDA=1` en Vercel). El asistente
+  deja de usar IA y solo lista documentos. Si la IA falla, la respuesta cae sola a este modo.
+- **Evaluación (plan, 9.2):** arma el conjunto aprobado como `evaluacion/preguntas.csv` (ver `preguntas-ejemplo.csv`) y:
+```powershell
+node scripts/evaluar.mjs evaluacion/preguntas.csv
+```
+  Calcula los indicadores 1, 2, 4, 6, 7 y 8 y deja en `evaluacion/resultados/` un CSV para los evaluadores A y B.
+- **Prueba de inyección de instrucciones:** `node scripts/probar-inyeccion.mjs` (4 casos con un documento trampa).
+
 ## Importación automática (DREA y UGEL)
 Cada hora Supabase (pg_cron) llama a dos funciones, con el secreto `notificar_token` de Vault:
 - **Minuto 5 → `/api/importar-drea`** (migración 005): lee https://dreayacucho.gob.pe/avisos.

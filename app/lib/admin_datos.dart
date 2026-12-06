@@ -153,4 +153,51 @@ class AdminDatos {
     }
     await _db.from('documentos').delete().eq('id', doc['id']);
   }
+
+  // ---- Asistente: registro de consultas y modo búsqueda (migración 007) ----
+
+  /// Cifras de los últimos [dias] días.
+  static Future<Map<String, dynamic>> resumenConsultas({int dias = 30}) async {
+    if (Config.demo) {
+      return {'total': 42, 'usuarios': 9, 'respondidas': 30, 'sin_evidencia': 6, 'conversacion': 5, 'busqueda': 0,
+        'errores': 1, 'utiles': 12, 'no_utiles': 2, 'ms_p50': 3400, 'ms_p95': 5600};
+    }
+    final r = await _db.rpc('resumen_consultas', params: {'dias': dias});
+    final filas = List<Map<String, dynamic>>.from(r as List);
+    return filas.isEmpty ? {} : filas.first;
+  }
+
+  /// Últimas consultas; con [pendientes], solo las sin respuesta o con 👎 (para mejorar el acervo).
+  static Future<List<Map<String, dynamic>>> consultas({bool pendientes = false}) async {
+    if (Config.demo) {
+      return [
+        {'creado_en': DateTime.now().toIso8601String(), 'pregunta': '¿Cuándo es el examen de ascenso?',
+          'estado': 'sin_evidencia', 'valoracion': null, 'ms': 3100},
+        {'creado_en': DateTime.now().toIso8601String(), 'pregunta': '¿Qué piden para el contrato docente?',
+          'estado': 'respondida', 'valoracion': -1, 'ms': 4200},
+      ];
+    }
+    var q = _db.from('consultas').select('creado_en, pregunta, estado, valoracion, ms, modo');
+    if (pendientes) q = q.or('estado.eq.sin_evidencia,valoracion.eq.-1,estado.eq.error');
+    return await q.order('creado_en', ascending: false).limit(50);
+  }
+
+  static bool _modoDemo = false;
+
+  /// Modo "solo búsqueda documental": el asistente no genera respuestas.
+  static Future<bool> modoBusqueda() async {
+    if (Config.demo) return _modoDemo;
+    final r = await _db.from('ajustes').select('valor').eq('clave', 'modo_busqueda').maybeSingle();
+    return r?['valor'] == true;
+  }
+
+  static Future<void> cambiarModoBusqueda(bool activo) async {
+    if (Config.demo) {
+      _modoDemo = activo;
+      return;
+    }
+    await _db.from('ajustes').upsert({
+      'clave': 'modo_busqueda', 'valor': activo, 'actualizado_en': DateTime.now().toUtc().toIso8601String(),
+    });
+  }
 }

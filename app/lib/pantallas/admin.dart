@@ -183,12 +183,17 @@ class _Estado extends State<AdminPantalla> {
                     segments: const [
                       ButtonSegment(value: 0, label: Text('Documentos'), icon: Icon(Icons.description_outlined)),
                       ButtonSegment(value: 1, label: Text('Convocatorias'), icon: Icon(Icons.work_outline_rounded)),
+                      ButtonSegment(value: 2, label: Text('Asistente'), icon: Icon(Icons.auto_awesome_outlined)),
                     ],
                     selected: {_seccion},
                     onSelectionChanged: (s) => setState(() => _seccion = s.first),
                   ),
                   const SizedBox(height: 16),
-                  if (_seccion == 0) _listaDocumentos() else _listaConvocatorias(),
+                  switch (_seccion) {
+                    0 => _listaDocumentos(),
+                    1 => _listaConvocatorias(),
+                    _ => const _PanelAsistente(),
+                  },
                 ],
               ),
             ),
@@ -778,4 +783,122 @@ class _DialogoConvocatoriaEstado extends State<_DialogoConvocatoria> {
           : BotonDegradado(texto: 'Crear', onTap: _guardar),
     ],
   );
+}
+
+/// Uso del asistente (registro de consultas, R-14) y modo "solo búsqueda documental".
+class _PanelAsistente extends StatefulWidget {
+  const _PanelAsistente();
+  @override
+  State<_PanelAsistente> createState() => _PanelAsistenteEstado();
+}
+
+class _PanelAsistenteEstado extends State<_PanelAsistente> {
+  late final Future<Map<String, dynamic>> _resumen = AdminDatos.resumenConsultas();
+  late Future<List<Map<String, dynamic>>> _lista = AdminDatos.consultas(pendientes: true);
+  late Future<bool> _modo = AdminDatos.modoBusqueda();
+  bool _soloPendientes = true;
+
+  Future<void> _cambiarModo(bool activo) async {
+    try {
+      await AdminDatos.cambiarModoBusqueda(activo);
+      setState(() => _modo = Future.value(activo));
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('No se pudo cambiar: $e')));
+    }
+  }
+
+  static const _migracion = 'Falta ejecutar supabase/migraciones/007_consultas_y_modo.sql en el SQL Editor.';
+
+  @override
+  Widget build(BuildContext context) {
+    String seg(dynamic ms) => ms == null ? '-' : '${(ms / 1000).toStringAsFixed(1)} s';
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      FutureBuilder(
+        future: _modo,
+        builder: (context, snap) => TarjetaSuave(
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 6),
+          child: SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            value: snap.data ?? false,
+            onChanged: snap.hasError || !snap.hasData ? null : _cambiarModo,
+            title: const Text('Modo solo búsqueda documental', style: TextStyle(fontWeight: FontWeight.w700)),
+            subtitle: Text(snap.hasError
+                ? _migracion
+                : 'El asistente no genera respuestas con IA: solo lista los documentos que coinciden. '
+                    'Úsalo si la evaluación no alcanza los umbrales o no hay presupuesto para la IA.'),
+          ),
+        ),
+      ),
+      const SizedBox(height: 16),
+      FutureBuilder(
+        future: _resumen,
+        builder: (context, snap) {
+          if (snap.hasError) return const Vacio(_migracion, icono: Icons.info_outline_rounded);
+          final r = snap.data;
+          if (r == null) return const Cargando();
+          return Wrap(spacing: 12, runSpacing: 12, children: [
+            _Cifra(icono: Icons.forum_rounded, color: Tema.primario, valor: '${r['total'] ?? 0}', texto: 'Consultas (30 días)'),
+            _Cifra(icono: Icons.people_alt_rounded, color: Tema.violeta, valor: '${r['usuarios'] ?? 0}', texto: 'Usuarios distintos'),
+            _Cifra(icono: Icons.search_off_rounded, color: Tema.acento, valor: '${r['sin_evidencia'] ?? 0}', texto: 'Sin respuesta'),
+            _Cifra(icono: Icons.thumb_up_alt_rounded, color: Tema.exito, valor: '${r['utiles'] ?? 0} / ${r['no_utiles'] ?? 0}', texto: 'Útiles / no útiles'),
+            _Cifra(icono: Icons.timer_rounded, color: Tema.celeste, valor: seg(r['ms_p95']), texto: 'Tiempo p95 (meta 6 s)'),
+          ]);
+        },
+      ),
+      const SizedBox(height: 20),
+      Row(children: [
+        Expanded(
+          child: Text(_soloPendientes ? 'Para mejorar: sin respuesta o con 👎' : 'Últimas consultas',
+              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+        ),
+        TextButton(
+          onPressed: () => setState(() {
+            _soloPendientes = !_soloPendientes;
+            _lista = AdminDatos.consultas(pendientes: _soloPendientes);
+          }),
+          child: Text(_soloPendientes ? 'Ver todas' : 'Ver para mejorar'),
+        ),
+      ]),
+      const SizedBox(height: 8),
+      FutureBuilder(
+        future: _lista,
+        builder: (context, snap) {
+          if (snap.hasError) return const SizedBox.shrink();
+          final l = snap.data;
+          if (l == null) return const Cargando();
+          if (l.isEmpty) return const Vacio('No hay consultas que revisar.');
+          return Column(children: [
+            for (final c in l)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: TarjetaSuave(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                  child: Row(children: [
+                    Icon(
+                      c['valoracion'] == -1
+                          ? Icons.thumb_down_alt_rounded
+                          : c['estado'] == 'sin_evidencia'
+                              ? Icons.search_off_rounded
+                              : c['estado'] == 'error'
+                                  ? Icons.error_outline_rounded
+                                  : Icons.chat_bubble_outline_rounded,
+                      size: 18,
+                      color: c['valoracion'] == -1 || c['estado'] == 'error' ? Tema.primario : Tema.acento,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text('${c['pregunta']}', style: const TextStyle(fontWeight: FontWeight.w600)),
+                        Text('${fecha(c['creado_en'])} · ${c['estado']} · ${seg(c['ms'])}',
+                            style: const TextStyle(color: Tema.suave, fontSize: 12)),
+                      ]),
+                    ),
+                  ]),
+                ),
+              ),
+          ]);
+        },
+      ),
+    ]);
+  }
 }

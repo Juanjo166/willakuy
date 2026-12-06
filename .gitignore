@@ -7,3 +7,4 @@ app/env.json
 .vercel
 app/env.prod.json
 dist/
+evaluacion/resultados/

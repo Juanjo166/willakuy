@@ -5,6 +5,7 @@
 //     si el documento no tiene convocatoria, sugiere a cuál pertenece (o crea una).
 // Lo usan /api/ingestar (subida manual del admin) y el importador de la DREA.
 import { extractText, getDocumentProxy } from 'unpdf';
+import { enmascararDni, enmascararTodo } from './privacidad.js';
 import { Type, ThinkingLevel } from '@google/genai';
 import { supabase, gemini, MODELO, generarConReintentos } from './clientes.js';
 
@@ -247,9 +248,11 @@ export async function procesarDocumento(doc, { sugerirConvocatoria = false } = {
       }
     }
 
-    const paginas = tieneTexto
+    // Los DNI se ocultan antes de entrar al índice (Ley N.° 29733)
+    datos = enmascararTodo(datos);
+    const paginas = (tieneTexto
       ? paginasTexto.map((texto, i) => ({ pagina: i + 1, texto: texto.replace(/\u0000/g, '') }))
-      : datos.paginas ?? [];
+      : datos.paginas ?? []).map((p) => ({ ...p, texto: enmascararDni(p.texto) }));
 
     // 3) Convocatoria (antes del cronograma, para enlazarlo)
     const convocatoriaId = conConvocatoria

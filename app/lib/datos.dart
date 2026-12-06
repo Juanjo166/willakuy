@@ -124,11 +124,15 @@ class Datos {
   /// [historial]: mensajes previos del chat, [{rol: usuario|asistente, texto}].
   static Future<Map<String, dynamic>> preguntar(String pregunta, {List<Map<String, String>> historial = const []}) async {
     if (Config.demo) {
-      return Future.delayed(const Duration(milliseconds: 900), () => Demo.respuesta(pregunta));
+      return Future.delayed(const Duration(milliseconds: 900), () => {...Demo.respuesta(pregunta), 'consulta_id': 0});
     }
     final r = await http.post(
       Uri.parse('${Config.apiBase}/api/preguntar'),
-      headers: {'Content-Type': 'application/json'},
+      headers: {
+        'Content-Type': 'application/json',
+        // Solo para contar usuarios distintos (el servidor guarda un hash, no quién es)
+        if (_db.auth.currentSession != null) 'Authorization': 'Bearer ${_db.auth.currentSession!.accessToken}',
+      },
       body: jsonEncode({'pregunta': pregunta, 'historial': historial}),
     );
     final cuerpo = jsonDecode(utf8.decode(r.bodyBytes)) as Map<String, dynamic>;
@@ -136,5 +140,15 @@ class Datos {
       throw Exception(cuerpo['error'] ?? 'Error ${r.statusCode}');
     }
     return cuerpo;
+  }
+
+  /// 👍 (1) / 👎 (-1) de una respuesta del asistente.
+  static Future<void> valorar(int consultaId, int valor) async {
+    if (Config.demo) return;
+    await http.post(
+      Uri.parse('${Config.apiBase}/api/valorar'),
+      headers: {'Content-Type': 'application/json'},
+      body: jsonEncode({'consulta_id': consultaId, 'valor': valor}),
+    );
   }
 }
