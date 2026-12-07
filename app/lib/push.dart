@@ -27,8 +27,11 @@ class Push {
       !Config.demo &&
       Config.firebaseProyecto.isNotEmpty &&
       (kIsWeb
-          ? Config.firebaseAppWeb.isNotEmpty && Config.firebaseVapid.isNotEmpty
+          ? Config.firebaseAppWeb.isNotEmpty
           : defaultTargetPlatform == TargetPlatform.android && Config.firebaseAppAndroid.isNotEmpty);
+
+  /// Clave VAPID propia (opcional): sin ella, Firebase usa la suya por defecto.
+  static String? get _vapid => kIsWeb && Config.firebaseVapid.isNotEmpty ? Config.firebaseVapid : null;
 
   static bool _listo = false;
   static String? _token;
@@ -83,7 +86,7 @@ class Push {
     final prefs = await SharedPreferences.getInstance();
     if (prefs.getBool(_apagado) == true || !await _permitido()) return;
     try {
-      _token ??= await FirebaseMessaging.instance.getToken(vapidKey: kIsWeb ? Config.firebaseVapid : null);
+      _token ??= await FirebaseMessaging.instance.getToken(vapidKey: _vapid);
       await _registrar();
     } catch (e) {
       debugPrint('Push: $e');
@@ -115,7 +118,7 @@ class Push {
       return false;
     }
     await prefs.remove(_apagado);
-    _token = await FirebaseMessaging.instance.getToken(vapidKey: kIsWeb ? Config.firebaseVapid : null);
+    _token = await FirebaseMessaging.instance.getToken(vapidKey: _vapid);
     await _registrar();
     return true;
   }
