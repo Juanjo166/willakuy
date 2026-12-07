@@ -81,7 +81,7 @@ const frase = (t) => (t.includes(' ') ? `"${t}"` : t);
 // Búsqueda híbrida: a esas listas se suma la de fragmentos parecidos en significado (vectores,
 // migración 009), que encuentra páginas aunque usen otras palabras ("cambiarme de colegio" →
 // "traslado de matrícula"). Si no hay vector o la función no existe aún, sigue solo con texto.
-const SIMILITUD_MINIMA = 0.6;
+const SIMILITUD_MINIMA = 0.65; // calibrado: con respaldo 0,655-0,775; sin respaldo 0,606-0,645
 async function buscarPorVector(vector) {
   if (!vector) return [];
   const { data, error } = await supabase.rpc('buscar_fragmentos_vector', { q_emb: vector, limite: 12 });
