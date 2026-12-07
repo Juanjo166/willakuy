@@ -17,6 +17,7 @@ import 'pantallas/nueva_clave.dart';
 import 'pantallas/perfil.dart';
 import 'pantallas/preguntar.dart';
 import 'avisos_datos.dart';
+import 'push.dart';
 import 'riel.dart';
 import 'sesion.dart';
 import 'tema.dart';
@@ -30,7 +31,17 @@ Future<void> main() async {
   await Sesion.iniciar();
   Avisos.iniciar();
   Avisos.recibido.addListener(_mostrarAvisoRecibido);
+  await Push.iniciar();
   runApp(const WillakuyApp());
+  // Al tocar una notificación se abre la convocatoria o la lista de avisos
+  void abrirNotificacion() {
+    final ruta = Push.abrir.value;
+    if (ruta == null) return;
+    Push.abrir.value = null;
+    _router.go(ruta);
+  }
+  Push.abrir.addListener(abrirNotificacion);
+  WidgetsBinding.instance.addPostFrameCallback((_) => abrirNotificacion());
 }
 
 final _router = GoRouter(

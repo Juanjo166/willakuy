@@ -8,3 +8,4 @@ app/env.json
 app/env.prod.json
 dist/
 evaluacion/resultados/
+app/web/firebase-config.js

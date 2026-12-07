@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../avisos_datos.dart';
+import '../push.dart';
 import '../sesion.dart';
 import '../tema.dart';
 import '../widgets.dart';
@@ -73,6 +74,10 @@ class PerfilPantalla extends StatelessWidget {
                     onTap: () => context.go('/avisos'),
                   ),
                   const SizedBox(height: 12),
+                  if (Push.disponible) ...[
+                    const _AvisosPush(),
+                    const SizedBox(height: 12),
+                  ],
                   if (!u.invitado) ...[
                     _AvisosCorreo(email: u.email),
                     const SizedBox(height: 12),
@@ -198,6 +203,71 @@ class _AvisosCorreoEstado extends State<_AvisosCorreo> {
             ]),
           ),
           Switch(value: _activo ?? true, onChanged: _activo == null ? null : _cambiar),
+        ]),
+      );
+}
+
+/// Interruptor de notificaciones push en este dispositivo.
+class _AvisosPush extends StatefulWidget {
+  const _AvisosPush();
+  @override
+  State<_AvisosPush> createState() => _AvisosPushEstado();
+}
+
+class _AvisosPushEstado extends State<_AvisosPush> {
+  bool? _activo;
+
+  @override
+  void initState() {
+    super.initState();
+    Push.activas().then((v) => mounted ? setState(() => _activo = v) : null).catchError((_) {});
+  }
+
+  Future<void> _cambiar(bool v) async {
+    setState(() => _activo = v);
+    try {
+      var ok = true;
+      if (v) {
+        ok = await Push.activar();
+      } else {
+        await Push.desactivar();
+      }
+      if (!mounted) return;
+      if (v && !ok) {
+        setState(() => _activo = false);
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text('Las notificaciones están bloqueadas. Actívalas en los ajustes del teléfono o del navegador.')));
+      }
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _activo = !v);
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('No se pudo guardar: $e')));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => TarjetaSuave(
+        onTap: _activo == null ? null : () => _cambiar(!_activo!),
+        child: Row(children: [
+          Container(
+            width: 48,
+            height: 48,
+            decoration: BoxDecoration(color: Tema.primario.withValues(alpha: .12), borderRadius: BorderRadius.circular(14)),
+            child: const Icon(Icons.notifications_active_rounded, color: Tema.primario),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Text('Notificaciones', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+              const SizedBox(height: 2),
+              Text(
+                  _activo == true
+                      ? 'Te avisamos al instante en este dispositivo.'
+                      : 'Desactivadas en este dispositivo.',
+                  style: const TextStyle(color: Tema.suave, fontSize: 13)),
+            ]),
+          ),
+          Switch(value: _activo ?? false, onChanged: _activo == null ? null : _cambiar),
         ]),
       );
 }

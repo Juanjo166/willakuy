@@ -80,6 +80,26 @@ select vault.create_secret('VALOR_DE_NOTIFICAR_TOKEN', 'notificar_token');
 
 Ver ejecuciones: `select * from cron.job_run_details order by start_time desc limit 10;` y respuestas: `select * from net._http_response order by created desc limit 10;`
 
+## Notificaciones push (Firebase Cloud Messaging, plan gratuito)
+Android y web. Se usa el plan **Spark** de Firebase (gratis, sin tarjeta): no hay Cloud Functions, envía
+`/api/notificar` desde Vercel con la API HTTP v1. Pasos (una vez):
+1. En https://console.firebase.google.com crea un proyecto (sin Google Analytics) y en él:
+   - una app **Android** con el paquete `pe.edu.unsch.willakuy` (no hace falta `google-services.json`);
+   - una app **Web**;
+   - en *Configuración del proyecto > Cloud Messaging > Certificados push web*, genera el par de claves (VAPID).
+2. En `app/env.json` y `app/env.prod.json` completa `FIREBASE_PROJECT_ID`, `FIREBASE_SENDER_ID`,
+   `FIREBASE_API_KEY_WEB`, `FIREBASE_APP_ID_WEB`, `FIREBASE_API_KEY_ANDROID`, `FIREBASE_APP_ID_ANDROID` y
+   `FIREBASE_VAPID_KEY` (datos públicos de *Configuración del proyecto > General*).
+3. Copia `app/web/firebase-config.example.js` como `app/web/firebase-config.js` y completa los datos de la app web.
+4. En *Configuración del proyecto > Cuentas de servicio*, genera una clave privada (JSON) y guárdala **completa**
+   en Vercel como variable `FIREBASE_CUENTA_SERVICIO` (y en `.env.local` para probar). Es secreta: nunca en git.
+5. Despliega y luego ejecuta `supabase/migraciones/012_notificaciones_push.sql` (tabla `dispositivos`, columna
+   `avisos.push_en` y el disparador que llama a `/api/notificar` con `{"solo": "push"}` al nacer avisos).
+
+La app pide permiso al seguir la primera convocatoria (una sola vez) y en Perfil hay un interruptor
+«Notificaciones» por dispositivo. Al cerrar sesión, el dispositivo deja de recibir los avisos de esa cuenta.
+Sin los datos de Firebase, la app funciona igual pero sin push.
+
 ## Recuperar contraseña (código por correo)
 La app pide el correo, Supabase envía un **código de 6 dígitos** y el usuario lo escribe en la app (funciona igual en web y Android). En Supabase > Authentication > Email Templates > **Reset Password**, el correo debe incluir `{{ .Token }}` (el código). Puede dejar también el enlace `{{ .ConfirmationURL }}`. En modo demo el código es `123456`.
 

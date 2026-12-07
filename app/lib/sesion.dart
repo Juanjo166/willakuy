@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'config.dart';
+import 'push.dart';
 
 class Usuario {
   const Usuario({required this.id, this.email, this.nombre, this.rol = 'usuario', this.invitado = false});
@@ -150,6 +151,7 @@ class Sesion {
   }
 
   static Future<void> salir() async {
+    await Push.quitar(); // este dispositivo deja de recibir los avisos de esta cuenta
     if (!Config.demo) await _db.auth.signOut();
     usuario.value = null;
   }

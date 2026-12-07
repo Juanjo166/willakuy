@@ -2,10 +2,13 @@
 // Header: Authorization: Bearer <NOTIFICAR_TOKEN>  (lo llama Supabase cada 10 min con pg_cron)
 //         o la sesión de un admin / ADMIN_TOKEN (para probar a mano).
 // Body opcional: { "prueba": "correo@ejemplo.com" } envía un correo de ejemplo a esa dirección.
+//                { "solo": "push" } solo envía las notificaciones push (lo usa el disparador de avisos, migración 012).
 //
-// Junta los avisos nuevos (sin correo enviado) de cada usuario con cuenta y le manda
+// Push: junta los avisos nuevos de cada usuario y manda UNA notificación a cada dispositivo suyo (FCM).
+// Correo: junta los avisos nuevos (sin correo enviado) de cada usuario con cuenta y le manda
 // UN correo con todos ellos, vía Resend. Los invitados no tienen correo: se omiten.
 import { supabase, soloPost, esAdmin, autorizadoCron } from './_lib/clientes.js';
+import { pushConfigurado, enviarPush } from './_lib/push.js';
 
 const APP = (process.env.APP_URL || 'https://willakuy.lat').replace(/\/$/, '');
 const REMITENTE = process.env.CORREO_REMITENTE; // p. ej. 'Willakuy <avisos@tudominio.pe>'
@@ -52,6 +55,58 @@ function correo(nombre, avisos) {
   return { asunto, html, texto };
 }
 
+const TITULO = { nueva: 'Nueva convocatoria', estado: 'Cambió una convocatoria', fecha: 'Fecha próxima', documento: 'Nuevo documento' };
+const recortar = (t, n) => (t.length > n ? `${t.slice(0, n - 1)}…` : t);
+
+/** Envía por push los avisos nuevos (de las últimas 24 h) y devuelve un resumen. */
+async function enviarPushes() {
+  if (!pushConfigurado()) return { omitido: 'Falta FIREBASE_CUENTA_SERVICIO' };
+  const ahora = new Date().toISOString();
+  const desde = new Date(Date.now() - 24 * 3600e3).toISOString();
+  await supabase.from('avisos').update({ push_en: ahora }).is('push_en', null).lt('creado_en', desde);
+
+  // Se "reclaman" marcándolos antes de enviar: si el disparador y la tarea de 10 min coinciden,
+  // cada aviso sale una sola vez.
+  const { data: pendientes, error } = await supabase.from('avisos')
+    .update({ push_en: ahora }).is('push_en', null).gte('creado_en', desde)
+    .select('id, user_id, tipo, mensaje, convocatoria_id, leido');
+  if (error) throw error;
+  if (!pendientes.length) return { enviados: 0 };
+
+  const porUsuario = new Map();
+  for (const a of pendientes) {
+    if (a.leido) continue; // ya lo vio en la app
+    if (!porUsuario.has(a.user_id)) porUsuario.set(a.user_id, []);
+    porUsuario.get(a.user_id).push(a);
+  }
+  if (!porUsuario.size) return { enviados: 0 };
+  const { data: dispositivos } = await supabase.from('dispositivos')
+    .select('token, user_id').in('user_id', [...porUsuario.keys()]);
+
+  let enviados = 0;
+  const invalidos = [], reintentar = new Set();
+  await Promise.all((dispositivos ?? []).map(async (d) => {
+    const avisos = porUsuario.get(d.user_id);
+    const a = avisos[avisos.length - 1]; // el más reciente
+    const varios = avisos.length > 1;
+    const r = await enviarPush(d.token, {
+      titulo: varios ? `${avisos.length} avisos nuevos en Willakuy` : (TITULO[a.tipo] ?? 'Willakuy'),
+      cuerpo: recortar(varios ? `${a.mensaje} y ${avisos.length - 1} más` : a.mensaje, 180),
+      ruta: !varios && a.convocatoria_id ? `/inicio/convocatoria/${a.convocatoria_id}` : '/avisos',
+      app: APP,
+    }).catch(() => 'error');
+    if (r === 'ok') enviados++;
+    else if (r === 'invalido') invalidos.push(d.token);
+    else reintentar.add(d.user_id);
+  }));
+  if (invalidos.length) await supabase.from('dispositivos').delete().in('token', invalidos);
+  // Falla temporal: esos avisos vuelven a quedar pendientes para la próxima vez
+  for (const userId of reintentar) {
+    await supabase.from('avisos').update({ push_en: null }).in('id', porUsuario.get(userId).map((a) => a.id));
+  }
+  return { enviados, invalidos: invalidos.length, reintentar: reintentar.size };
+}
+
 async function enviar(correos) {
   // Resend acepta hasta 100 correos por llamada
   for (let i = 0; i < correos.length; i += 100) {
@@ -69,8 +124,18 @@ export default async function handler(req, res) {
   if (!autorizadoCron(req) && !(await esAdmin(req))) {
     return res.status(401).json({ error: 'No autorizado' });
   }
+  // Primero el push (no depende de que el correo esté configurado)
+  let push;
+  try {
+    push = await enviarPushes();
+  } catch (e) {
+    push = { error: String(e?.message ?? e).slice(0, 300) };
+    console.warn('Push:', push.error);
+  }
+  if (req.body?.solo === 'push') return res.status(200).json({ ok: true, push });
+
   if (!process.env.RESEND_API_KEY || !REMITENTE) {
-    return res.status(200).json({ ok: false, motivo: 'Falta RESEND_API_KEY o CORREO_REMITENTE' });
+    return res.status(200).json({ ok: false, motivo: 'Falta RESEND_API_KEY o CORREO_REMITENTE', push });
   }
 
   // Correo de prueba
@@ -93,7 +158,7 @@ export default async function handler(req, res) {
     .is('correo_en', null).gte('creado_en', desde)
     .order('creado_en', { ascending: true }).limit(1000);
   if (error) return res.status(500).json({ error: error.message });
-  if (!pendientes.length) return res.status(200).json({ ok: true, enviados: 0 });
+  if (!pendientes.length) return res.status(200).json({ ok: true, enviados: 0, push });
 
   const porUsuario = new Map();
   for (const a of pendientes) {
@@ -126,5 +191,5 @@ export default async function handler(req, res) {
 
   await supabase.from('avisos').update({ correo_en: new Date().toISOString() })
     .in('id', pendientes.map((a) => a.id));
-  return res.status(200).json({ ok: true, revisados: pendientes.length, enviados: correos.length });
+  return res.status(200).json({ ok: true, revisados: pendientes.length, enviados: correos.length, push });
 }

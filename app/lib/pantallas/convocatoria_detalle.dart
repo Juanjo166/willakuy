@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../datos.dart';
+import '../push.dart';
 import '../tema.dart';
 import '../widgets.dart';
 
@@ -35,6 +36,7 @@ class _Estado extends State<ConvocatoriaDetallePantalla> {
               ? 'Te avisaremos de documentos nuevos, cambios y fechas próximas.'
               : 'Dejaste de seguir esta convocatoria.'),
         ));
+        if (nuevo) await Push.ofrecer(context); // una sola vez: ¿activar notificaciones?
       }
     } catch (_) {
       setState(() => _sigue = !nuevo);

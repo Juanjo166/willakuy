@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Nombre del canal de notificaciones que crea Firebase (Ajustes > Apps > Willakuy > Notificaciones) -->
+    <string name="fcm_fallback_notification_channel_label">Avisos de Willakuy</string>
+</resources>
