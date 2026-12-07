@@ -167,6 +167,19 @@ node scripts/completar-metadatos.mjs --ver --max=20   # prueba sin guardar
 node scripts/completar-metadatos.mjs                  # completa los que faltan
 ```
 
+## Búsqueda semántica (migración 009)
+El asistente combina dos búsquedas (**híbrida**): la de texto completo y una por significado con vectores
+(`pgvector` + `gemini-embedding-001`, 768 dimensiones). Así encuentra "traslado de matrícula" aunque pregunten
+"me quiero cambiar de colegio". El modelo de embeddings es gratuito y tiene su propia cuota: no gasta las
+consultas del asistente. Cada documento nuevo se vectoriza al procesarse; si en ese momento falla, la búsqueda
+de texto sigue funcionando y el script lo completa después.
+1. Ejecuta `supabase/migraciones/009_busqueda_semantica.sql` en el SQL Editor.
+2. Vectoriza lo que ya existe (se puede cortar y volver a correr):
+```powershell
+node scripts/vectorizar.mjs --max=100   # prueba
+node scripts/vectorizar.mjs             # todos los que faltan
+```
+
 ## Importación automática (DREA y UGEL)
 Cada hora Supabase (pg_cron) llama a dos funciones, con el secreto `notificar_token` de Vault:
 - **Minuto 5 → `/api/importar-drea`** (migración 005): lee https://dreayacucho.gob.pe/avisos.

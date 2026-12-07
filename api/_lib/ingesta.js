@@ -7,6 +7,7 @@
 import { extractText, getDocumentProxy } from 'unpdf';
 import { enmascararDni, enmascararTodo } from './privacidad.js';
 import { ESQUEMA_AFECTA, aplicarVigencia } from './vigencia.js';
+import { vectorizarDocumento } from './vectores.js';
 import { Type, ThinkingLevel } from '@google/genai';
 import { supabase, gemini, MODELO, generarConReintentos } from './clientes.js';
 
@@ -391,6 +392,9 @@ export async function procesarDocumento(doc, { sugerirConvocatoria = false, acer
     }
     if (!cambios.numero) cambios.datos = { ...cambios.datos, sin_numero: true }; // revisado: no trae número propio
     await supabase.from('documentos').update(cambios).eq('id', doc.id);
+
+    // 5) Vectores para la búsqueda semántica (si falla, scripts/vectorizar.mjs los completa después)
+    await vectorizarDocumento(doc.id, cambios.titulo ?? doc.titulo).catch(() => 0);
     if (personal) await supabase.storage.from('documentos').remove([doc.archivo_path]);
 
     // Vigencia: marca los documentos anteriores que este modifica, deja sin efecto o deroga

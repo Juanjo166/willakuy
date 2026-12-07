@@ -7,6 +7,7 @@ import { Type, ThinkingLevel } from '@google/genai';
 import { supabase, gemini, MODELO, soloPost, generarConReintentos } from './_lib/clientes.js';
 import { enmascararDni } from './_lib/privacidad.js';
 import { usuarioAnonimo, modoBusqueda, registrar } from './_lib/consultas.js';
+import { vectorPregunta } from './_lib/vectores.js';
 
 const STOPWORDS = new Set(('a al algo como con cual cuales cuando cuándo de del donde dónde el en es esta este ' +
   'hay la las lo los me mi para pero por que qué quien se sera será son su sus un una y ya o u ' +
@@ -77,7 +78,18 @@ const frase = (t) => (t.includes(' ') ? `"${t}"` : t);
 // el tema o sus sinónimos; cualquiera. Se intercalan los mejores de cada una
 // (una búsqueda amplia no tapa a una precisa) y se toman máximo 3 fragmentos por
 // documento: una ley larga aporta varias páginas, pero no llena todo.
-async function buscar({ tema, extra, sinonimos }, limite = 10) {
+// Búsqueda híbrida: a esas listas se suma la de fragmentos parecidos en significado (vectores,
+// migración 009), que encuentra páginas aunque usen otras palabras ("cambiarme de colegio" →
+// "traslado de matrícula"). Si no hay vector o la función no existe aún, sigue solo con texto.
+const SIMILITUD_MINIMA = 0.6;
+async function buscarPorVector(vector) {
+  if (!vector) return [];
+  const { data, error } = await supabase.rpc('buscar_fragmentos_vector', { q_emb: vector, limite: 12 });
+  if (error) return [];
+  return (data ?? []).filter((x) => x.rank >= SIMILITUD_MINIMA);
+}
+
+async function buscar({ tema, extra, sinonimos }, limite = 10, vector = null) {
   // Las frases de varias palabras casi nunca aparecen tal cual: también se busca cada palabra del tema.
   tema = [...new Set([...tema, ...tema.flatMap(palabrasDe)])];
   const t = tema.slice(0, 4);
@@ -89,10 +101,15 @@ async function buscar({ tema, extra, sinonimos }, limite = 10) {
     [...tema, ...sinonimos].map(frase).join(' or '),
     [...tema, ...extra, ...sinonimos].map(frase).join(' or '),
   ].filter((q, i, a) => q && a.indexOf(q) === i);
-  const resultados = await Promise.all(consultas.map((q) => supabase.rpc('buscar_fragmentos', { q, limite: 12 })));
+  const [resultados, semanticos] = await Promise.all([
+    Promise.all(consultas.map((q) => supabase.rpc('buscar_fragmentos', { q, limite: 12 }))),
+    buscarPorVector(vector),
+  ]);
   const error = resultados.find((r) => r.error)?.error;
   if (error) throw error;
   const listas = resultados.map((r) => r.data ?? []);
+  // Va segunda: después de la búsqueda más precisa, antes de las amplias
+  listas.splice(1, 0, semanticos);
   const vistos = new Set(), porDoc = new Map(), salida = [];
   for (let i = 0; i < 12; i++) {
     for (const lista of listas) {
@@ -297,14 +314,17 @@ export default async function handler(req, res) {
   const enBusqueda = await modoBusqueda();
   // La pregunta anterior del usuario ayuda con los seguimientos cortos ("¿y la entrevista?").
   const anterior = [...historial].reverse().find((m) => m.rol === 'usuario')?.texto ?? '';
-  const [terminos, cat] = await Promise.all([
+  // El vector usa el modelo de embeddings (gratuito, cuota propia): también en modo búsqueda.
+  const saludo = /^\s*(hola|buen[oa]s|gracias|ok|chau|adi[oó]s)\b/i.test(pregunta) && pregunta.length < 40;
+  const [terminos, cat, vector] = await Promise.all([
     enBusqueda ? { tema: palabrasDe(pregunta), extra: [], sinonimos: [] } : terminosDeBusqueda(pregunta, anterior),
     enBusqueda ? null : catalogo(),
+    saludo ? null : vectorPregunta(anterior && pregunta.length < 60 ? `${anterior}\n${pregunta}` : pregunta),
   ]);
 
   let salida, frags = [], modo = enBusqueda ? 'busqueda' : 'asistente', fallaIa = null;
   try {
-    frags = terminos.tema.length ? await buscar(terminos) : [];
+    frags = terminos.tema.length || vector ? await buscar(terminos, 10, vector) : [];
     await Promise.all([anotarVigencia(frags, 'documento_id'), cat && anotarVigencia(cat.documentos, 'id')]);
   } catch (e) {
     if (!evaluar) await registrar({ usuario: await usuario, pregunta, estado: 'error', busqueda: terminos.tema.join(' '),
