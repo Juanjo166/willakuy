@@ -8,6 +8,7 @@ import { extractText, getDocumentProxy } from 'unpdf';
 import { enmascararDni, enmascararTodo } from './privacidad.js';
 import { ESQUEMA_AFECTA, aplicarVigencia } from './vigencia.js';
 import { vectorizarDocumento } from './vectores.js';
+import { comprimirEnStorage } from './compresion.js';
 import { Type, ThinkingLevel } from '@google/genai';
 import { supabase, gemini, MODELO, generarConReintentos } from './clientes.js';
 
@@ -396,6 +397,8 @@ export async function procesarDocumento(doc, { sugerirConvocatoria = false, acer
     // 5) Vectores para la búsqueda semántica (si falla, scripts/vectorizar.mjs los completa después)
     await vectorizarDocumento(doc.id, cambios.titulo ?? doc.titulo).catch(() => 0);
     if (personal) await supabase.storage.from('documentos').remove([doc.archivo_path]);
+    // 6) Escaneos: se guarda una copia más liviana (después de leerlos, para que el OCR use la original)
+    else if (origen === 'ocr' && mime === 'application/pdf') await comprimirEnStorage(supabase, doc.archivo_path, bytes).catch(() => null);
 
     // Vigencia: marca los documentos anteriores que este modifica, deja sin efecto o deroga
     const vigencia = await aplicarVigencia({ ...doc, ...cambios }, datos.afecta).catch(() => []);

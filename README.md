@@ -180,6 +180,18 @@ node scripts/vectorizar.mjs --max=100   # prueba
 node scripts/vectorizar.mjs             # todos los que faltan
 ```
 
+## Compresión de PDF escaneados
+Storage del plan gratuito tiene 1 GB. Después de leer un escaneo (el OCR usa el original), la ingesta guarda una
+copia más liviana: las fotos de cada página bajan a ~150 dpi (lado mayor 1700 px, JPEG calidad 60). Se reemplaza
+solo si ahorra 15 % o más y el PDF resultante abre con las mismas páginas; las imágenes de 1 bit (CCITT), con
+transparencia o ya livianas no se tocan. Si `sharp` o `pdf-lib` no cargan, el archivo queda como llegó.
+Para los archivos que ya están en Storage:
+```powershell
+node scripts/comprimir-pdfs.mjs --ver                          # mide sin reemplazar
+node scripts/comprimir-pdfs.mjs --respaldo=..\respaldo-pdf     # comprime y guarda los originales en la PC
+```
+El 7 de diciembre de 2026 se comprimieron 110 de 307 PDF: Storage pasó de 416 MB a 257 MB.
+
 ## Importación automática (DREA y UGEL)
 Cada hora Supabase (pg_cron) llama a dos funciones, con el secreto `notificar_token` de Vault:
 - **Minuto 5 → `/api/importar-drea`** (migración 005): lee https://dreayacucho.gob.pe/avisos.
