@@ -241,7 +241,8 @@ class _AvisosPushEstado extends State<_AvisosPush> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _activo = !v);
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('No se pudo guardar: $e')));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(v ? Push.mensajeError(e) : 'No se pudo guardar: $e')));
     }
   }
 

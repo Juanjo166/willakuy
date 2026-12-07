@@ -159,6 +159,29 @@ class Push {
       ),
     );
     await prefs.setBool(_preguntado, true);
-    if (si == true) await activar();
+    if (si != true) return;
+    try {
+      await activar();
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(mensajeError(e))));
+      }
+    }
+  }
+
+  /// Explica en palabras simples por qué no se pudieron activar las notificaciones.
+  static String mensajeError(Object e) {
+    final t = '$e'.toLowerCase();
+    if (t.contains('push service') || t.contains('registration failed')) {
+      return 'Tu navegador no permitió registrar las notificaciones. En Brave, abre brave://settings/privacy, '
+          'activa "Usar los servicios de Google para la mensajería push", reinicia el navegador y vuelve a intentarlo.';
+    }
+    if (t.contains('permission') || t.contains('denied') || t.contains('blocked')) {
+      return 'Las notificaciones están bloqueadas. Actívalas en los ajustes del teléfono o del navegador.';
+    }
+    if (t.contains('network') || t.contains('socket') || t.contains('failed to fetch')) {
+      return 'No hay conexión. Revisa tu internet y vuelve a intentarlo.';
+    }
+    return 'No se pudieron activar las notificaciones. Inténtalo de nuevo más tarde.';
   }
 }
