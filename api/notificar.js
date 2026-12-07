@@ -3,12 +3,13 @@
 //         o la sesión de un admin / ADMIN_TOKEN (para probar a mano).
 // Body opcional: { "prueba": "correo@ejemplo.com" } envía un correo de ejemplo a esa dirección.
 //                { "solo": "push" } solo envía las notificaciones push (lo usa el disparador de avisos, migración 012).
+//                { "diagnostico_push": true } comprueba Firebase y muestra la configuración pública de las apps.
 //
 // Push: junta los avisos nuevos de cada usuario y manda UNA notificación a cada dispositivo suyo (FCM).
 // Correo: junta los avisos nuevos (sin correo enviado) de cada usuario con cuenta y le manda
 // UN correo con todos ellos, vía Resend. Los invitados no tienen correo: se omiten.
 import { supabase, soloPost, esAdmin, autorizadoCron } from './_lib/clientes.js';
-import { pushConfigurado, enviarPush } from './_lib/push.js';
+import { pushConfigurado, enviarPush, diagnosticoPush } from './_lib/push.js';
 
 const APP = (process.env.APP_URL || 'https://willakuy.lat').replace(/\/$/, '');
 const REMITENTE = process.env.CORREO_REMITENTE; // p. ej. 'Willakuy <avisos@tudominio.pe>'
@@ -124,6 +125,9 @@ export default async function handler(req, res) {
   if (!autorizadoCron(req) && !(await esAdmin(req))) {
     return res.status(401).json({ error: 'No autorizado' });
   }
+  // Diagnóstico de Firebase (solo administrador): { "diagnostico_push": true }
+  if (req.body?.diagnostico_push) return res.status(200).json(await diagnosticoPush());
+
   // Primero el push (no depende de que el correo esté configurado)
   let push;
   try {
