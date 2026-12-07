@@ -12,16 +12,26 @@ class _Mensaje {
   final String? texto;
   final Map<String, dynamic>? respuesta;
   final String? error;
+
+  Map<String, dynamic> aJson() =>
+      texto != null ? {'texto': texto} : respuesta != null ? {'respuesta': respuesta} : {'error': error};
+  static _Mensaje deJson(Map<String, dynamic> j) => j['texto'] != null
+      ? _Mensaje.usuario('${j['texto']}')
+      : j['respuesta'] is Map
+          ? _Mensaje.ia(Map<String, dynamic>.from(j['respuesta'] as Map))
+          : _Mensaje.error('${j['error'] ?? ''}');
 }
 
 class _Chat {
-  _Chat(this.titulo);
+  _Chat(this.titulo, {this.id});
   String titulo;
+  String? id; // en Supabase (solo cuentas registradas)
   final mensajes = <_Mensaje>[];
 }
 
-/// Conversaciones guardadas mientras la app está abierta.
+/// Conversaciones de esta sesión. Con cuenta registrada también se guardan en Supabase.
 final _chats = <_Chat>[];
+String? _chatsDe; // usuario cuyas conversaciones guardadas están cargadas
 
 class PreguntarPantalla extends StatefulWidget {
   const PreguntarPantalla({super.key});
@@ -40,6 +50,107 @@ class _Estado extends State<PreguntarPantalla> {
     (Icons.school_rounded, '¿Qué plazas hay para contrato docente?'),
     (Icons.fact_check_rounded, '¿Cuándo se publican los resultados del CAS?'),
   ];
+
+  @override
+  void initState() {
+    super.initState();
+    _cargarGuardadas();
+  }
+
+  /// Trae las conversaciones guardadas de la cuenta (una vez por usuario; si cambia de cuenta, se reemplazan).
+  Future<void> _cargarGuardadas() async {
+    final uid = Datos.usuarioConCuenta;
+    if (uid == _chatsDe) return;
+    if (_chatsDe != null) _chats.clear(); // cerró sesión o entró otra cuenta: no mostrar las de la anterior
+    _chatsDe = uid;
+    if (mounted) setState(() => _actual = null);
+    if (uid == null) return;
+    try {
+      final filas = await Datos.conversaciones();
+      if (uid != _chatsDe) return;
+      final guardadas = [
+        for (final f in filas)
+          _Chat('${f['titulo']}', id: '${f['id']}')
+            ..mensajes.addAll([
+              for (final m in (f['mensajes'] as List? ?? const []))
+                if (m is Map) _Mensaje.deJson(Map<String, dynamic>.from(m))
+            ]),
+      ];
+      final ids = guardadas.map((c) => c.id).toSet();
+      _chats.removeWhere((c) => c.id != null && ids.contains(c.id));
+      _chats.addAll(guardadas);
+      if (mounted) setState(() {});
+    } catch (_) {/* sin conexión o sin la migración 010: quedan solo las de esta sesión */}
+  }
+
+  Future<void> _guardar(_Chat c) async {
+    try {
+      c.id = await Datos.guardarConversacion(c.id, c.titulo, [for (final m in c.mensajes) m.aJson()]);
+    } catch (_) {/* si no se pudo guardar, la conversación sigue en pantalla */}
+  }
+
+  Future<void> _borrar(_Chat c) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('¿Borrar esta conversación?'),
+        content: Text('«${c.titulo}» se borrará para siempre.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Borrar')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    if (c.id != null) {
+      try {
+        await Datos.borrarConversacion(c.id!);
+      } catch (_) {
+        if (mounted) {
+          ScaffoldMessenger.of(context)
+              .showSnackBar(const SnackBar(content: Text('No se pudo borrar. Intenta otra vez.')));
+        }
+        return;
+      }
+    }
+    setState(() {
+      _chats.remove(c);
+      if (_actual == c) _actual = null;
+    });
+  }
+
+  /// En el celular no hay columna lateral: las conversaciones se abren en una hoja.
+  void _verConversaciones() => showModalBottomSheet<void>(
+        context: context,
+        showDragHandle: true,
+        builder: (ctx) => SafeArea(
+          child: _chats.isEmpty
+              ? const Padding(
+                  padding: EdgeInsets.all(24),
+                  child: Text('Aún no hay conversaciones.', style: TextStyle(color: Tema.suave)),
+                )
+              : ListView(shrinkWrap: true, children: [
+                  for (final c in _chats)
+                    ListTile(
+                      leading: const Icon(Icons.chat_bubble_outline_rounded, size: 18),
+                      title: Text(c.titulo, maxLines: 1, overflow: TextOverflow.ellipsis),
+                      selected: c == _actual,
+                      onTap: () {
+                        Navigator.pop(ctx);
+                        setState(() => _actual = c);
+                      },
+                      trailing: IconButton(
+                        tooltip: 'Borrar',
+                        icon: const Icon(Icons.delete_outline_rounded, size: 20),
+                        onPressed: () {
+                          Navigator.pop(ctx);
+                          _borrar(c);
+                        },
+                      ),
+                    ),
+                ]),
+        ),
+      );
 
   void _nuevo() => setState(() => _actual = null);
 
@@ -71,6 +182,7 @@ class _Estado extends State<PreguntarPantalla> {
       chat.mensajes.add(_Mensaje.error('No pude responder ahora. Intenta otra vez.'));
     }
     if (mounted) setState(() => _cargando = false);
+    _guardar(chat);
     _bajar();
   }
 
@@ -109,12 +221,15 @@ class _Estado extends State<PreguntarPantalla> {
           : AppBar(
               title: const Text('Asistente'),
               actions: [
+                IconButton(
+                    onPressed: _verConversaciones, tooltip: 'Tus conversaciones', icon: const Icon(Icons.history_rounded)),
                 IconButton(onPressed: _nuevo, tooltip: 'Nuevo chat', icon: const Icon(Icons.add_comment_rounded)),
               ],
             ),
       body: ancho
           ? Row(children: [
-              _Historial(actual: _actual, onNuevo: _nuevo, onElegir: (c) => setState(() => _actual = c)),
+              _Historial(
+                  actual: _actual, onNuevo: _nuevo, onElegir: (c) => setState(() => _actual = c), onBorrar: _borrar),
               Expanded(
                 child: Center(
                   child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 860), child: chat),
@@ -127,10 +242,11 @@ class _Estado extends State<PreguntarPantalla> {
 }
 
 class _Historial extends StatelessWidget {
-  const _Historial({required this.actual, required this.onNuevo, required this.onElegir});
+  const _Historial({required this.actual, required this.onNuevo, required this.onElegir, required this.onBorrar});
   final _Chat? actual;
   final VoidCallback onNuevo;
   final ValueChanged<_Chat> onElegir;
+  final ValueChanged<_Chat> onBorrar;
 
   @override
   Widget build(BuildContext context) => Container(
@@ -150,6 +266,8 @@ class _Historial extends StatelessWidget {
               padding: EdgeInsets.symmetric(vertical: 8),
               child: Text('Aún no hay conversaciones.', style: TextStyle(color: Tema.suave)),
             ),
+          // La lista se desplaza si hay muchas conversaciones
+          Expanded(child: ListView(children: [
           for (final c in _chats)
             Padding(
               padding: const EdgeInsets.only(bottom: 4),
@@ -161,9 +279,18 @@ class _Historial extends StatelessWidget {
                 leading: const Icon(Icons.chat_bubble_outline_rounded, size: 18),
                 title: Text(c.titulo, maxLines: 1, overflow: TextOverflow.ellipsis),
                 onTap: () => onElegir(c),
+                trailing: c == actual
+                    ? IconButton(
+                        tooltip: 'Borrar',
+                        visualDensity: VisualDensity.compact,
+                        icon: const Icon(Icons.delete_outline_rounded, size: 18),
+                        onPressed: () => onBorrar(c),
+                      )
+                    : null,
               ),
             ),
-          const Spacer(),
+          ])),
+          const SizedBox(height: 12),
           Container(
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(color: Tema.fondo, borderRadius: BorderRadius.circular(16)),

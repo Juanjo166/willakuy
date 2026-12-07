@@ -158,6 +158,43 @@ class Datos {
     return cuerpo;
   }
 
+  // ---- Conversaciones del asistente (solo cuentas registradas; migración 010) ----
+  static String? get usuarioConCuenta {
+    final u = Config.demo ? null : _db.auth.currentUser;
+    return u == null || u.isAnonymous ? null : u.id;
+  }
+
+  /// Las 50 más recientes, con sus mensajes.
+  static Future<List<Map<String, dynamic>>> conversaciones() async {
+    if (usuarioConCuenta == null) return [];
+    return await _db
+        .from('conversaciones')
+        .select('id, titulo, mensajes')
+        .order('actualizado_en', ascending: false)
+        .limit(50);
+  }
+
+  /// Crea la conversación (sin [id]) o la actualiza. Devuelve su id, o null si no se guarda (invitado).
+  static Future<String?> guardarConversacion(String? id, String titulo, List<Map<String, dynamic>> mensajes) async {
+    if (usuarioConCuenta == null) return null;
+    final fila = {
+      'titulo': titulo.length > 200 ? titulo.substring(0, 200) : titulo,
+      'mensajes': mensajes,
+      'actualizado_en': DateTime.now().toUtc().toIso8601String(),
+    };
+    if (id != null) {
+      await _db.from('conversaciones').update(fila).eq('id', id);
+      return id;
+    }
+    final r = await _db.from('conversaciones').insert(fila).select('id').single();
+    return r['id'] as String;
+  }
+
+  static Future<void> borrarConversacion(String id) async {
+    if (usuarioConCuenta == null) return;
+    await _db.from('conversaciones').delete().eq('id', id);
+  }
+
   /// Valoración de 1 a 5 estrellas de una respuesta del asistente (indicador 9 del plan).
   static Future<void> valorar(int consultaId, int valor) async {
     if (Config.demo) return;

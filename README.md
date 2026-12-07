@@ -180,6 +180,19 @@ node scripts/vectorizar.mjs --max=100   # prueba
 node scripts/vectorizar.mjs             # todos los que faltan
 ```
 
+## Modelo de respaldo de Gemini
+En las horas de más demanda Gemini responde 503 (saturado). `generarConReintentos` (`api/_lib/clientes.js`)
+alterna entre el modelo principal (`GEMINI_MODEL`, por defecto `gemini-3.5-flash-lite`) y el de respaldo
+(`GEMINI_MODEL_RESPALDO`, por defecto `gemini-3.5-flash`), que tiene su propia cuota gratuita. El asistente
+prueba principal → respaldo → principal, con un máximo de 12 s por intento; si los tres fallan, muestra los
+documentos encontrados. Cada falla queda en los registros de Vercel (`vercel logs`, texto «Gemini … falló»).
+
+## Conversaciones guardadas (migración 010)
+Ejecuta `supabase/migraciones/010_conversaciones.sql` en el SQL Editor. Con cuenta registrada, el Asistente
+guarda cada conversación (tabla `conversaciones`) y la muestra en «Tus conversaciones» en cualquier dispositivo;
+en el celular, con el botón de historial. Cada usuario solo ve y borra las suyas (RLS); los invitados no guardan
+nada. Sin la migración, las conversaciones duran solo mientras la app está abierta.
+
 ## Compresión de PDF escaneados
 Storage del plan gratuito tiene 1 GB. Después de leer un escaneo (el OCR usa el original), la ingesta guarda una
 copia más liviana: las fotos de cada página bajan a ~150 dpi (lado mayor 1700 px, JPEG calidad 60). Se reemplaza

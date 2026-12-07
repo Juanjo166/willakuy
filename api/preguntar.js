@@ -267,7 +267,7 @@ export async function responder({ pregunta, historial = [], frags, cat }) {
       temperature: 0.4,
       thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL },
     },
-  }, [1000, 3000]); // reintentos cortos: la respuesta no puede tardar
+  }, [1000], { limiteMs: 12000 }); // principal, respaldo enseguida y otra vez el principal; máx. 12 s cada uno
   const out = JSON.parse(r.text);
   return {
     estado: out.estado,

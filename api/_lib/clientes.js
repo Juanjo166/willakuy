@@ -21,16 +21,29 @@ export const supabase = createClient(
 
 export const gemini = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
 export const MODELO = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
+// Modelo de respaldo: otro modelo con su propia cuota gratuita. En diciembre de 2026 los "flash-lite" se
+// saturan (503) en las horas de más demanda, mientras gemini-3.5-flash suele responder.
+export const MODELO_RESPALDO = process.env.GEMINI_MODEL_RESPALDO || 'gemini-3.5-flash';
 
-// Gemini a veces responde 503 (saturado) o 429 (límite por minuto): se reintenta con espera.
-export async function generarConReintentos(params, esperasMs = [3000, 10000, 25000]) {
+const temporal = (e) => [429, 500, 503, 504].includes(e?.status) || e?.name === 'TimeoutError' || e?.name === 'AbortError';
+
+/**
+ * Gemini a veces responde 503 (saturado) o 429 (límite por minuto). Ante esos errores se alterna entre el
+ * modelo pedido y el otro (principal ↔ respaldo): el primer reintento va enseguida al otro modelo y los
+ * siguientes esperan [esperasMs]. Con [limiteMs], cada intento se corta si tarda más (a veces un modelo
+ * saturado tarda más de un minuto en contestar). Cada falla queda en los registros de Vercel con su motivo.
+ */
+export async function generarConReintentos(params, esperasMs = [3000, 10000, 25000], { limiteMs } = {}) {
+  const otro = params.model === MODELO_RESPALDO ? MODELO : MODELO_RESPALDO;
   for (let i = 0; ; i++) {
+    const model = i % 2 ? otro : params.model;
+    const config = limiteMs ? { ...params.config, abortSignal: AbortSignal.timeout(limiteMs) } : params.config;
     try {
-      return await gemini.models.generateContent(params);
+      return await gemini.models.generateContent({ ...params, model, config });
     } catch (e) {
-      const temporal = [429, 500, 503].includes(e?.status);
-      if (!temporal || i >= esperasMs.length) throw e;
-      await new Promise((r) => setTimeout(r, esperasMs[i]));
+      console.warn(`Gemini ${model} falló (intento ${i + 1}): ${e?.status ?? e?.name ?? ''} ${String(e?.message ?? e).slice(0, 200)}`);
+      if (!temporal(e) || i > esperasMs.length) throw e;
+      if (i > 0) await new Promise((r) => setTimeout(r, esperasMs[i - 1]));
     }
   }
 }
