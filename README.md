@@ -185,6 +185,9 @@ Storage del plan gratuito tiene 1 GB. Después de leer un escaneo (el OCR usa el
 copia más liviana: las fotos de cada página bajan a ~150 dpi (lado mayor 1700 px, JPEG calidad 60). Se reemplaza
 solo si ahorra 15 % o más y el PDF resultante abre con las mismas páginas; las imágenes de 1 bit (CCITT), con
 transparencia o ya livianas no se tocan. Si `sharp` o `pdf-lib` no cargan, el archivo queda como llegó.
+**Importante:** al desplegar desde Windows, Vercel solo empaqueta el binario de `sharp` para Windows y en
+producción (Linux) la compresión no se activa; los documentos nuevos quedan sin comprimir. Por eso conviene
+correr el script de abajo una vez al mes (cada documento nuevo pesa ~1,25 MB en promedio).
 Para los archivos que ya están en Storage:
 ```powershell
 node scripts/comprimir-pdfs.mjs --ver                          # mide sin reemplazar
