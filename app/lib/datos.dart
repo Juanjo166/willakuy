@@ -93,6 +93,24 @@ class Datos {
     return (documentos: r[0], acervo: r[1]);
   }
 
+  /// Avisa con [alCambiar] cuando cambia un documento o una convocatoria (Supabase Realtime,
+  /// migración 011). Devuelve el canal para cerrarlo con [dejarDeEscuchar]; null en modo demo.
+  static RealtimeChannel? escucharPortada(void Function() alCambiar) {
+    if (Config.demo) return null;
+    final canal = _db.channel('portada-${DateTime.now().microsecondsSinceEpoch}'); // nombre único por pantalla
+    for (final tabla in ['documentos', 'convocatorias']) {
+      canal.onPostgresChanges(
+        event: PostgresChangeEvent.all,
+        schema: 'public',
+        table: tabla,
+        callback: (_) => alCambiar(),
+      );
+    }
+    return canal..subscribe();
+  }
+
+  static Future<void> dejarDeEscuchar(RealtimeChannel canal) => _db.removeChannel(canal);
+
   static Future<List<Map<String, dynamic>>> buscar(String q) async {
     if (Config.demo) return _demo(Demo.buscar(q));
     final r = await _db.rpc('buscar_fragmentos', params: {'q': q, 'limite': 20});

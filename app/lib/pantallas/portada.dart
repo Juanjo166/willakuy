@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show RealtimeChannel;
 
 import '../datos.dart';
 import '../riel.dart';
@@ -33,9 +35,32 @@ class _PortadaState extends State<Portada> {
   ({int documentos, int acervo})? _documentos;
   int _actual = 0;
 
+  RealtimeChannel? _canal;
+  Timer? _espera, _periodico;
+
   @override
   void initState() {
     super.initState();
+    _recargar();
+    // Se actualiza sola: al instante cuando cambia un documento o una convocatoria (Realtime)
+    // y, por si se corta la conexión, cada 5 minutos.
+    _canal = Datos.escucharPortada(() {
+      _espera?.cancel(); // la importación cambia varias filas seguidas: se recarga una sola vez
+      _espera = Timer(const Duration(seconds: 3), _recargar);
+    });
+    _periodico = Timer.periodic(const Duration(minutes: 5), (_) => _recargar());
+  }
+
+  @override
+  void dispose() {
+    _espera?.cancel();
+    _periodico?.cancel();
+    if (_canal != null) Datos.dejarDeEscuchar(_canal!);
+    super.dispose();
+  }
+
+  void _recargar() {
+    if (!mounted) return;
     _cargar();
     _cargarDocumentos();
   }
@@ -43,9 +68,17 @@ class _PortadaState extends State<Portada> {
   Future<void> _cargar() async {
     try {
       final lista = await Datos.convocatorias();
-      if (mounted) setState(() => _convocatorias = lista);
+      if (!mounted) return;
+      // Sigue mostrando la misma convocatoria destacada aunque la lista cambie de orden
+      final vista = _convocatorias?.isNotEmpty == true ? _convocatorias![_actual % _convocatorias!.length]['id'] : null;
+      final i = lista.indexWhere((c) => c['id'] == vista);
+      setState(() {
+        _convocatorias = lista;
+        _actual = i < 0 ? 0 : i;
+      });
     } catch (_) {
-      if (mounted) setState(() => _convocatorias = const []);
+      // Sin red: si ya había datos se conservan
+      if (mounted && _convocatorias == null) setState(() => _convocatorias = const []);
     }
   }
 

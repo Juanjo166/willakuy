@@ -193,6 +193,12 @@ guarda cada conversación (tabla `conversaciones`) y la muestra en «Tus convers
 en el celular, con el botón de historial. Cada usuario solo ve y borra las suyas (RLS); los invitados no guardan
 nada. Sin la migración, las conversaciones duran solo mientras la app está abierta.
 
+## Portada en tiempo real (migración 011)
+Ejecuta `supabase/migraciones/011_portada_tiempo_real.sql` en el SQL Editor. La portada escucha los cambios
+de `documentos` y `convocatorias` (Supabase Realtime) y, 3 s después del último cambio, vuelve a leer las cifras
+y la convocatoria destacada. Además recarga cada 5 minutos por si se corta la conexión. Sin la migración solo
+funciona la recarga cada 5 minutos.
+
 ## Compresión de PDF escaneados
 Storage del plan gratuito tiene 1 GB. Después de leer un escaneo (el OCR usa el original), la ingesta guarda una
 copia más liviana: las fotos de cada página bajan a ~150 dpi (lado mayor 1700 px, JPEG calidad 60). Se reemplaza
