@@ -1,0 +1,48 @@
+# Revisión automática: corre en cada PR y en cada cambio que llega a main.
+# Si algo falla, el PR muestra una ✗ roja con el detalle.
+name: Pruebas
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# Si se sube otro cambio al mismo PR, se cancela la revisión anterior.
+concurrency:
+  group: pruebas-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  app:
+    name: App Flutter (análisis y pruebas)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.44.6
+          cache: true
+      - run: flutter pub get
+      - name: Análisis del código
+        run: flutter analyze
+      - name: Pruebas (modo demo, sin claves)
+        run: flutter test
+
+  api:
+    name: API (sintaxis y pruebas)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Sintaxis de las funciones
+        run: for f in api/*.js api/_lib/*.js; do node --check "$f"; done
+      - name: Pruebas (sin claves ni dependencias)
+        run: node --test "api/_pruebas/*.test.js"
