@@ -41,17 +41,25 @@ class Sesion {
     recuperando.value = Uri.base.queryParameters['recuperar'] == '1';
     if (Config.demo) return;
     if (_db.auth.currentUser != null) await _cargarPerfil();
-    _db.auth.onAuthStateChange.listen((e) async {
-      if (e.event == AuthChangeEvent.signedOut) {
-        usuario.value = null;
-      } else if (e.event == AuthChangeEvent.passwordRecovery) {
-        recuperando.value = true;
-        await _cargarPerfil();
-      } else if (e.event == AuthChangeEvent.userUpdated) {
-        await _cargarPerfil();
-      }
-    });
+    _db.auth.onAuthStateChange.listen((e) => alEventoAuth(e.event));
   }
+
+  /// Reacciona a los cambios de sesión de Supabase.
+  @visibleForTesting
+  static Future<void> alEventoAuth(AuthChangeEvent evento) async {
+    if (evento == AuthChangeEvent.signedOut) {
+      usuario.value = null;
+    } else if (evento == AuthChangeEvent.passwordRecovery) {
+      recuperando.value = true;
+      if (!Config.demo) await _cargarPerfil();
+    } else if (evento == AuthChangeEvent.userUpdated) {
+      if (!Config.demo) await _cargarPerfil();
+    }
+  }
+
+  /// Solo para pruebas: reemplaza la llamada a Supabase al verificar el código.
+  @visibleForTesting
+  static Future<void> Function(String email, String codigo)? verificarEnServidor;
 
   static Future<void> _cargarPerfil() async {
     final u = _db.auth.currentUser;
@@ -126,7 +134,9 @@ class Sesion {
   /// Verifica el código de recuperación que llegó por correo.
   /// Crea una sesión temporal y lleva a la pantalla de nueva contraseña.
   static Future<void> verificarCodigo(String email, String codigo) async {
-    if (Config.demo) {
+    if (verificarEnServidor != null) {
+      await verificarEnServidor!(email, codigo);
+    } else if (Config.demo) {
       await Future.delayed(const Duration(milliseconds: 500));
       if (codigo.trim() != '123456') throw Exception('Token has expired or is invalid');
     } else {

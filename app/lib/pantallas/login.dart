@@ -296,7 +296,10 @@ class _DialogoRecuperarEstado extends State<_DialogoRecuperar> {
   Future<void> _verificar() => _hacer(() async {
         await Sesion.verificarCodigo(_email.text, _codigo.text);
         // La sesión de recuperación lleva a "Crea tu nueva contraseña".
-        if (mounted) Navigator.pop(context);
+        // Supabase avisa la recuperación antes de terminar, así que el router
+        // puede haber cerrado ya este cuadro (está saliendo con su animación).
+        // Cerrarlo otra vez quitaba la pantalla nueva y todo quedaba en negro.
+        if (mounted && (ModalRoute.of(context)?.isCurrent ?? false)) Navigator.pop(context);
       });
 
   @override

@@ -44,6 +44,10 @@ Future<void> main() async {
   WidgetsBinding.instance.addPostFrameCallback((_) => abrirNotificacion());
 }
 
+/// Solo para pruebas: el router de la app.
+@visibleForTesting
+GoRouter get routerApp => _router;
+
 final _router = GoRouter(
   // Se abre la landing; en Android, si ya hay sesión, directo a la app.
   initialLocation: kIsWeb || !Sesion.activa ? '/' : '/inicio',
