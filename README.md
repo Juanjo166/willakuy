@@ -44,7 +44,23 @@ cd app; flutter run -d chrome --dart-define-from-file=env.json
 Para probar la IA en local, en otra terminal ejecuta `vercel dev` (puerto 3000) y en `app/env.json` pon `"API_BASE": "http://localhost:3000"`.
 
 ## 4. Desplegar en Vercel
-Producción: **https://willakuy.lat** (también responde https://willakuy.vercel.app). Vercel no tiene Flutter, así que se compila en la PC y se sube ya construido (los push a GitHub no despliegan).
+Producción: **https://willakuy.lat** (también responde https://willakuy.vercel.app). Vercel no tiene Flutter, así que la web se sube ya compilada.
+
+### Automático (GitHub Actions)
+Cuando un cambio llega a `main` y la revisión **Pruebas** pasa, `.github/workflows/desplegar.yml` compila la web y la sube a producción (unos 3 minutos). También se puede lanzar a mano en **Actions > Desplegar > Run workflow**.
+
+Una vez, el dueño del repositorio guarda en **Settings > Secrets and variables > Actions** estos secretos:
+
+| Secreto | De dónde sale |
+|---|---|
+| `VERCEL_TOKEN` | Vercel > Account Settings > Tokens (alcance: el equipo del proyecto) |
+| `VERCEL_ORG_ID` | `orgId` en `.vercel/project.json` (después de `vercel link`) |
+| `VERCEL_PROJECT_ID` | `projectId` en `.vercel/project.json` |
+| `ENV_PROD_JSON` | el contenido completo de `app/env.prod.json` |
+
+Con `ENV_PROD_JSON` también se genera `app/web/firebase-config.js` para las notificaciones web. Si falta algún secreto, el flujo no despliega: deja un aviso y termina sin error.
+
+### A mano (desde la PC)
 
 1. Una vez: `vercel link` y carga las variables de `.env.example` en **Settings > Environment Variables** (Production y Preview).
 2. Una vez: copia `app/env.json` como `app/env.prod.json` (ignorado por git) y deja `"API_BASE": ""`.
