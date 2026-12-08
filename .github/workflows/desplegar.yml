@@ -25,8 +25,15 @@ concurrency:
 jobs:
   desplegar:
     name: Compilar y subir a Vercel
-    # Solo si las pruebas pasaron (o si se lanzó a mano).
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    # Solo si las pruebas pasaron sobre un cambio subido a main de este mismo repositorio
+    # (no un PR, aunque venga de una rama o copia llamada "main"), o si se lanzó a mano.
+    if: >-
+      github.event_name == 'workflow_dispatch' || (
+        github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.event == 'push' &&
+        github.event.workflow_run.head_branch == 'main' &&
+        github.event.workflow_run.head_repository.full_name == github.repository
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -85,7 +92,8 @@ jobs:
       - name: Subir a Vercel
         if: steps.secretos.outputs.listo == 'true'
         run: |
-          npm install --global vercel@latest
+          # Versión fija: una versión nueva de la CLI no cambia el despliegue sin aviso.
+          npm install --global vercel@50.28.0
           vercel pull --yes --environment=production --token="$VERCEL_TOKEN"
           vercel build --prod --token="$VERCEL_TOKEN"
           url=$(vercel deploy --prebuilt --prod --token="$VERCEL_TOKEN")
