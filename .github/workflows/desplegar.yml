@@ -1,0 +1,98 @@
+# Despliegue automático a producción (https://willakuy.lat).
+# Corre cuando la revisión "Pruebas" termina bien en main. También se puede lanzar a mano
+# desde la pestaña Actions > Desplegar > Run workflow.
+#
+# Necesita estos secretos del repositorio (Settings > Secrets and variables > Actions):
+#   VERCEL_TOKEN       token de Vercel (Account Settings > Tokens)
+#   VERCEL_ORG_ID      "orgId" de .vercel/project.json
+#   VERCEL_PROJECT_ID  "projectId" de .vercel/project.json
+#   ENV_PROD_JSON      contenido completo de app/env.prod.json
+# Si falta alguno, no despliega: solo deja un aviso y termina sin error.
+name: Desplegar
+
+on:
+  workflow_run:
+    workflows: [Pruebas]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+# Un despliegue a la vez; si llega otro, espera a que termine el anterior.
+concurrency:
+  group: desplegar-produccion
+  cancel-in-progress: false
+
+jobs:
+  desplegar:
+    name: Compilar y subir a Vercel
+    # Solo si las pruebas pasaron (o si se lanzó a mano).
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+      ENV_PROD_JSON: ${{ secrets.ENV_PROD_JSON }}
+    steps:
+      - name: Revisar que estén los secretos
+        id: secretos
+        run: |
+          if [ -z "$VERCEL_TOKEN" ] || [ -z "$VERCEL_ORG_ID" ] || [ -z "$VERCEL_PROJECT_ID" ] || [ -z "$ENV_PROD_JSON" ]; then
+            echo "::warning::Faltan secretos (VERCEL_TOKEN, VERCEL_ORG_ID, VERCEL_PROJECT_ID o ENV_PROD_JSON). No se despliega. Ver README > Desplegar."
+            echo "listo=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "listo=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.secretos.outputs.listo == 'true'
+        with:
+          # El mismo commit que pasó las pruebas.
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Claves de producción
+        if: steps.secretos.outputs.listo == 'true'
+        run: |
+          printf '%s' "$ENV_PROD_JSON" > app/env.prod.json
+          # Los datos de Firebase para el service worker de las notificaciones web
+          # (app/web/firebase-config.js, ignorado por git) salen de las mismas claves.
+          node -e '
+            const e = JSON.parse(require("fs").readFileSync("app/env.prod.json", "utf8"));
+            if (e.SUPABASE_URL === undefined) throw new Error("ENV_PROD_JSON no tiene SUPABASE_URL");
+            const c = { apiKey: e.FIREBASE_API_KEY_WEB || "", projectId: e.FIREBASE_PROJECT_ID || "",
+                        messagingSenderId: e.FIREBASE_SENDER_ID || "", appId: e.FIREBASE_APP_ID_WEB || "" };
+            require("fs").writeFileSync("app/web/firebase-config.js", "self.FIREBASE_CONFIG = " + JSON.stringify(c, null, 2) + ";\n");
+          '
+
+      - uses: subosito/flutter-action@v2
+        if: steps.secretos.outputs.listo == 'true'
+        with:
+          channel: stable
+          flutter-version: 3.44.6
+          cache: true
+
+      - name: Compilar la web
+        if: steps.secretos.outputs.listo == 'true'
+        working-directory: app
+        run: flutter build web --release --dart-define-from-file=env.prod.json
+
+      - uses: actions/setup-node@v4
+        if: steps.secretos.outputs.listo == 'true'
+        with:
+          node-version: 22
+
+      - name: Subir a Vercel
+        if: steps.secretos.outputs.listo == 'true'
+        run: |
+          npm install --global vercel@latest
+          vercel pull --yes --environment=production --token="$VERCEL_TOKEN"
+          vercel build --prod --token="$VERCEL_TOKEN"
+          url=$(vercel deploy --prebuilt --prod --token="$VERCEL_TOKEN")
+          echo "Desplegado: $url"
+          echo "### Desplegado en producción ✅" >> "$GITHUB_STEP_SUMMARY"
+          echo "https://willakuy.lat (versión: $url)" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Borrar las claves del equipo de GitHub
+        if: always()
+        run: rm -f app/env.prod.json app/web/firebase-config.js
