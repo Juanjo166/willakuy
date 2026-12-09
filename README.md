@@ -216,12 +216,16 @@ node scripts/vectorizar.mjs --max=100   # prueba
 node scripts/vectorizar.mjs             # todos los que faltan
 ```
 
-## Modelo de respaldo de Gemini
-En las horas de más demanda Gemini responde 503 (saturado). `generarConReintentos` (`api/_lib/clientes.js`)
-alterna entre el modelo principal (`GEMINI_MODEL`, por defecto `gemini-3.5-flash-lite`) y el de respaldo
-(`GEMINI_MODEL_RESPALDO`, por defecto `gemini-3.5-flash`), que tiene su propia cuota gratuita. El asistente
-prueba principal → respaldo → principal, con un máximo de 12 s por intento; si los tres fallan, muestra los
-documentos encontrados. Cada falla queda en los registros de Vercel (`vercel logs`, texto «Gemini … falló»).
+## Modelos de respaldo de Gemini
+En las horas de más demanda Gemini responde 503 (saturado). Cada modelo tiene su propia capacidad y cuota
+gratuita, así que el asistente prueba una cadena de modelos (`CADENA_ASISTENTE` en `api/_lib/clientes.js`), cada uno
+una vez, sin esperas y con un máximo de 9 s por intento: `gemini-3.5-flash-lite` → `gemini-3.1-flash-lite` →
+`gemini-3.5-flash` → `gemini-3-flash-preview`. Se cambia con `GEMINI_MODELOS_ASISTENTE` (lista separada por comas);
+un modelo retirado (404) también cede el turno al siguiente. Si todos fallan, muestra los documentos encontrados.
+La ingesta y los scripts siguen alternando entre `GEMINI_MODEL` y `GEMINI_MODEL_RESPALDO` (por defecto
+`gemini-3.5-flash`) con esperas más largas. Cada falla queda en los registros de Vercel (`vercel logs`, texto
+«Gemini … falló»); el plan gratuito de Vercel los guarda poco tiempo, y la tabla `consultas` (`estado = busqueda`,
+`modo = respaldo`) muestra cuándo el asistente no pudo responder.
 
 ## Conversaciones guardadas (migración 010)
 Ejecuta `supabase/migraciones/010_conversaciones.sql` en el SQL Editor. Con cuenta registrada, el Asistente

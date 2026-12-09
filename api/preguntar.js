@@ -4,7 +4,7 @@
 // Willakuy es un guía amable: saluda, orienta y responde todo, pero los datos
 // concretos (fechas, requisitos, resultados) salen SOLO de los documentos y se citan.
 import { Type, ThinkingLevel } from '@google/genai';
-import { supabase, gemini, MODELO, soloPost, generarConReintentos } from './_lib/clientes.js';
+import { supabase, gemini, MODELO, CADENA_ASISTENTE, soloPost, generarConReintentos } from './_lib/clientes.js';
 import { enmascararDni } from './_lib/privacidad.js';
 import { usuarioAnonimo, modoBusqueda, registrar } from './_lib/consultas.js';
 import { vectorPregunta } from './_lib/vectores.js';
@@ -267,7 +267,7 @@ export async function responder({ pregunta, historial = [], frags, cat }) {
       temperature: 0.4,
       thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL },
     },
-  }, [1000], { limiteMs: 12000 }); // principal, respaldo enseguida y otra vez el principal; máx. 12 s cada uno
+  }, [], { limiteMs: 9000, cadena: CADENA_ASISTENTE }); // cada modelo de la cadena una vez, máx. 9 s cada uno
   const out = JSON.parse(r.text);
   return {
     estado: out.estado,
